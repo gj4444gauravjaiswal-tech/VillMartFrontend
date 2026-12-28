@@ -1,0 +1,10 @@
+@use "../../../../Styles/variables" as *;
+
+.eco-product-detail__variant {
+  transition: $transition;
+
+  &--active {
+    border-color: $eco-green;
+    background-color: rgba($eco-green-soft, 0.55);
+  }
+}

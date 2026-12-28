@@ -1,0 +1,44 @@
+@use "../../../../Styles/variables" as *;
+@use "../../../../Styles/mixins" as *;
+
+.eco-home {
+  &__hero {
+    background: linear-gradient(120deg, $eco-mint-bg 0%, #bbf7d0 100%);
+  }
+
+  &__promo {
+    background: linear-gradient(120deg, #2dd4bf 0%, #0d9488 100%);
+  }
+
+  &__collection-card {
+    transition: $transition;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-md;
+    }
+  }
+
+  &__product-card {
+    transition: $transition;
+
+    &:hover {
+      box-shadow: $shadow-lg;
+      transform: translateY(-4px);
+
+      .eco-home__add-btn {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  }
+
+  &__add-btn {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    opacity: 0;
+    transform: translateY(100%);
+    transition: $transition;
+  }
+}

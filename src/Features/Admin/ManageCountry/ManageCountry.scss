@@ -1,0 +1,24 @@
+@use "../../../Styles/variables" as *;
+
+.eco-country {
+  &__input {
+    background-color: #f8fafc;
+    transition: all 0.2s ease;
+
+    &:focus {
+      background-color: $white;
+      border-color: #65a30d;
+      box-shadow: 0 0 0 3px rgba(101, 163, 13, 0.15);
+    }
+  }
+
+  &__submit {
+    background: linear-gradient(135deg, #65a30d 0%, #4d7c0f 100%);
+    transition: all 0.25s ease;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px -5px rgba(101, 163, 13, 0.35);
+    }
+  }
+}

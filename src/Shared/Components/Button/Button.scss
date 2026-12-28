@@ -1,0 +1,28 @@
+@use "../../../Styles/variables" as *;
+
+.eco-btn {
+  transition: $transition;
+
+  &--primary {
+    background: $gradient-eco;
+    box-shadow: 0 8px 18px -4px rgba($eco-green, 0.4);
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 22px -4px rgba($eco-green, 0.5);
+    }
+  }
+
+  &__spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: eco-btn-spin 0.65s linear infinite;
+  }
+}
+
+@keyframes eco-btn-spin {
+  to { transform: rotate(360deg); }
+}

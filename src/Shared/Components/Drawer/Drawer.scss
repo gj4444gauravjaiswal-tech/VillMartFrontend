@@ -1,0 +1,23 @@
+@use "../../../Styles/variables" as *;
+@use "../../../Styles/mixins" as *;
+
+.eco-drawer {
+  &__panel {
+    @include thin-scrollbar;
+    animation: eco-drawer-slide 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &--left {
+      animation-name: eco-drawer-slide-left;
+    }
+  }
+}
+
+@keyframes eco-drawer-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes eco-drawer-slide-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}

@@ -1,0 +1,42 @@
+@use "../../../Styles/variables" as *;
+@use "../../../Styles/mixins" as *;
+
+.eco-field {
+  &__control {
+    transition: $transition;
+
+    &:focus {
+      @include eco-focus-ring($eco-green);
+      background-color: $white;
+    }
+
+    &--error {
+      border-color: $danger-color !important;
+      background-color: rgba($danger-color, 0.03);
+
+      &:focus {
+        @include eco-focus-ring($danger-color);
+      }
+    }
+  }
+
+  &__error {
+    animation: eco-field-shake 0.25s ease;
+  }
+
+  &__radio-card {
+    transition: $transition;
+
+    &--active {
+      border-color: $eco-green;
+      background-color: rgba($eco-green-soft, 0.55);
+      box-shadow: 0 0 0 1px $eco-green;
+    }
+  }
+}
+
+@keyframes eco-field-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}

@@ -1,0 +1,5 @@
+@use "../../../Styles/variables" as *;
+
+.eco-empty {
+  background: linear-gradient(180deg, rgba($eco-green-soft, 0.25) 0%, $white 100%);
+}

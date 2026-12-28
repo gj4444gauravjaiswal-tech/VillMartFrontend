@@ -1,0 +1,18 @@
+@use "../../../../Styles/variables" as *;
+@use "../../../../Styles/mixins" as *;
+
+.eco-shop {
+  &__sidebar {
+    @include thin-scrollbar;
+  }
+
+  &__cat-pill {
+    transition: $transition;
+
+    &--active {
+      background: $gradient-eco;
+      color: $white;
+      border-color: transparent;
+    }
+  }
+}

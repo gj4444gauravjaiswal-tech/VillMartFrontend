@@ -1,0 +1,27 @@
+@use "../../../../Styles/variables" as *;
+
+.eco-about {
+  &__hero {
+    background: linear-gradient(125deg, #dcfce7 0%, #bbf7d0 100%);
+  }
+
+  &__cta {
+    background: linear-gradient(135deg, #65a30d 0%, #4d7c0f 100%);
+    transition: all 0.25s ease;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px -5px rgba(101, 163, 13, 0.35);
+    }
+  }
+
+  &__card {
+    transition: all 0.25s ease;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-lg;
+      border-color: #bef264;
+    }
+  }
+}

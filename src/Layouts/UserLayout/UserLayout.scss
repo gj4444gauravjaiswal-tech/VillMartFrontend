@@ -1,0 +1,15 @@
+@use "../../styles/variables" as *;
+
+.eco-user-layout {
+  &__profile-card {
+    background: linear-gradient(135deg, #f7fee7 0%, #ecfccb 100%);
+  }
+
+  &__nav-item {
+    transition: all 0.2s ease;
+
+    &:hover:not(.eco-user-layout__nav-item--active) {
+      transform: translateX(3px);
+    }
+  }
+}

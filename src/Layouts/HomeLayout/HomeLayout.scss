@@ -1,0 +1,60 @@
+@use "../../Styles/variables" as *;
+@use "../../Styles/mixins" as *;
+
+.eco-layout {
+  background-color: $white;
+  color: $text-color;
+
+  &__topbar {
+    background: linear-gradient(90deg, #1a2e05 0%, #365314 55%, #065f46 100%);
+  }
+
+  &__header {
+    @include glass-surface(0.94, 14px);
+    border-bottom: 1px solid $border-color;
+  }
+
+  &__navlink {
+    color: $text-color;
+    transition: $transition;
+    padding: 0.25rem 0;
+
+    &:hover,
+    &.active {
+      color: $eco-green;
+    }
+  }
+
+  &__icon-btn {
+    color: $text-color;
+    transition: $transition;
+
+    &:hover {
+      color: $eco-green;
+    }
+  }
+
+  &__count {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background-color: $eco-green;
+    color: $white;
+    font-size: 10px;
+    font-weight: 800;
+    @include flex-center;
+  }
+
+  &__newsletter {
+    background: $gradient-eco;
+  }
+
+  &__mobile-cart {
+    background: $gradient-eco;
+    box-shadow: 0 12px 28px -6px rgba($eco-green-dark, 0.55);
+  }
+}

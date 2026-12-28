@@ -1,0 +1,142 @@
+@use "../../../Styles/variables" as *;
+@use "../../../Styles/mixins" as *;
+
+.eco-table {
+  background: $card-bg;
+  border: 1px solid $border-color;
+  border-radius: 20px;
+  overflow-x: auto;
+  box-shadow: $shadow-sm;
+  @include thin-scrollbar;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+
+  th {
+    padding: 14px 16px;
+    background: $body-bg;
+    color: $muted-color;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 14px 16px;
+    border-top: 1px solid #f1f5f9;
+    vertical-align: middle;
+  }
+
+  tbody tr:hover {
+    background: rgba($eco-green-soft, 0.3);
+  }
+
+  .is-right {
+    text-align: right;
+  }
+
+  &__state {
+    padding: 44px 16px !important;
+    text-align: center;
+    color: $muted-color;
+  }
+
+  &__pager {
+    @include flex-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid $border-color;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: $muted-color;
+
+    div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button {
+      @include flex-center;
+      width: 32px;
+      height: 32px;
+      cursor: pointer;
+      border: 1px solid $border-color;
+      border-radius: 10px;
+      background: $white;
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  @media (max-width: $bp-md) {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+
+    table,
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tbody tr {
+      margin-bottom: 12px;
+      padding: 6px 4px;
+      background: $card-bg;
+      border: 1px solid $border-color;
+      border-radius: 16px;
+    }
+
+    td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 9px 12px;
+      border: 0;
+      text-align: right;
+
+      &::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        color: $muted-color;
+        font-size: 0.6875rem;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+
+      > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    &__state {
+      display: block !important;
+      text-align: center !important;
+
+      &::before {
+        display: none;
+      }
+    }
+
+    &__pager {
+      border: 0;
+    }
+  }
+}

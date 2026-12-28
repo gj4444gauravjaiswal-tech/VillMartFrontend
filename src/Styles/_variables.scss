@@ -1,0 +1,59 @@
+// --- Core Brand Colors ---
+$primary-color: #2563eb;
+$primary-dark: #1d4ed8;
+$primary-soft: rgba(37, 99, 235, 0.1);
+$accent-color: #38bdf8;
+$accent-soft: rgba(56, 189, 248, 0.12);
+
+// --- Status Colors ---
+$secondary-color: #64748b;
+$success-color: #16a34a;
+$success-soft: rgba(22, 163, 74, 0.1);
+$danger-color: #dc2626;
+$danger-soft: rgba(220, 38, 38, 0.1);
+$warning-color: #f59e0b;
+$warning-soft: rgba(245, 158, 11, 0.1);
+
+// --- Gradients ---
+$gradient-primary: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
+$gradient-soft: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+
+// --- Surfaces & Neutrals ---
+$white: #ffffff;
+$black: #000000;
+$body-bg: #f8fafc;
+$surface: #ffffff;
+$card-bg: #ffffff;
+$border-color: #e2e8f0;
+
+// --- Typography ---
+$text-color: #1e293b;
+$muted-color: #64748b;
+$font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+// --- Shadows, Radii & Transitions ---
+$shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+$shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+$shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+$border-radius: 8px;
+$border-radius-lg: 12px;
+$transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+// --- Organic & Quick-Commerce Store Theme Tokens ---
+$eco-green: #65a30d;        // Vibrant lime-leaf primary
+$eco-green-dark: #4d7c0f;
+$eco-green-soft: #ecfccb;
+$eco-mint-bg: #dcfce7;      // Hero pastel mint
+$eco-teal-bg: #99f6e4;      // Promo banner teal
+$eco-emerald: #059669;      // Quick-commerce express badge
+$badge-hot: #ef4444;
+$star-gold: #f59e0b;
+$gradient-eco: linear-gradient(135deg, #65a30d 0%, #4d7c0f 100%);
+$gradient-quick: linear-gradient(135deg, #65a30d 0%, #16a34a 50%, #0d9488 100%);
+
+// --- Responsive Breakpoints ---
+$bp-xs: 480px;
+$bp-sm: 640px;
+$bp-md: 768px;
+$bp-lg: 1024px;
+$bp-xl: 1280px;

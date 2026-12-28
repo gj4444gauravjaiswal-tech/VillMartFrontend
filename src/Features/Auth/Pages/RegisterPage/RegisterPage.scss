@@ -1,0 +1,43 @@
+@use "../../../../Styles/variables" as *;
+
+.eco-reset {
+  &__brand {
+    background: linear-gradient(145deg, #dcfce7 0%, #bbf7d0 55%, #a7f3d0 100%);
+  }
+
+  &__input {
+    background-color: #f8fafc;
+    transition: all 0.2s ease;
+
+    &:focus {
+      background-color: $white;
+      border-color: #65a30d;
+      box-shadow: 0 0 0 3px rgba(101, 163, 13, 0.15);
+    }
+  }
+
+  &__submit {
+    background: linear-gradient(135deg, #65a30d 0%, #4d7c0f 100%);
+    transition: all 0.25s ease;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px -5px rgba(101, 163, 13, 0.35);
+    }
+  }
+
+  &__spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: $white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

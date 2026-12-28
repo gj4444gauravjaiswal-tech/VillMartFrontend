@@ -1,0 +1,18 @@
+{
+  "name": "VillageMart Quick Commerce",
+  "short_name": "VillageMart",
+  "description": "10-minute grocery, dairy & daily essentials delivery like Zepto, Blinkit & Instamart.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#65a30d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+@use "../../../Styles/variables" as *;
+
+.eco-cart-drawer {
+  &__progress-bar {
+    transition: width 0.35s ease;
+  }
+}

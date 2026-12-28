@@ -1,0 +1,100 @@
+@use "./variables" as *;
+@use "./mixins" as *;
+
+// Sidebar + content layout, shared by AdminLayout and UserLayout
+.panel-layout {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+
+  &__sidebar {
+    padding: 24px 16px;
+    background: $surface;
+    border-right: 1px solid $border-color;
+  }
+
+  &__title {
+    padding: 4px 12px 20px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  &__nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    a {
+      padding: 10px 12px;
+      border-radius: $border-radius;
+      font-weight: 500;
+      color: $muted-color;
+      transition: $transition;
+
+      &:hover {
+        background: $body-bg;
+        color: $text-color;
+      }
+
+      &.active {
+        background: $primary-soft;
+        color: $primary-color;
+        font-weight: 600;
+      }
+    }
+  }
+
+  &__sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__footer {
+    margin-top: auto;
+    padding-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    a {
+      padding: 8px 12px;
+      border-radius: $border-radius;
+      font-weight: 500;
+      color: $muted-color;
+
+      &:hover {
+        background: $body-bg;
+        color: $text-color;
+      }
+    }
+  }
+
+  &__content {
+    padding: 32px;
+    min-width: 0;
+  }
+
+  @include responsive(760px) {
+    grid-template-columns: 1fr;
+
+    &__sidebar {
+      border-right: 0;
+      border-bottom: 1px solid $border-color;
+      padding: 16px;
+    }
+
+    &__nav {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+
+    &__content {
+      padding: 20px 16px;
+    }
+  }
+}
