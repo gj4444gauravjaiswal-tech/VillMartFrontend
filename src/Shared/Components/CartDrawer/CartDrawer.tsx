@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Tag, Trash2, Zap, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useStore } from '@/Core/Context/StoreContext';
 import { useNotifications } from '@/Core/Context/NotificationContext';
-import { COUPON_CODES } from '@/Core/Data/catalog.data';
 import { Drawer } from '@/Shared/Components/Drawer';
 import { Button } from '@/Shared/Components/Button';
 import { EmptyState } from '@/Shared/Components/EmptyState';
@@ -13,6 +12,9 @@ import './CartDrawer.scss';
 export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
   const {
+    coupons,
+    freeDeliveryThreshold,
+    deliveryFeeRate,
     isCartDrawerOpen,
     setCartDrawerOpen,
     cartSummary,
@@ -60,7 +62,7 @@ export const CartDrawer: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between">
-                <span>Delivery Fee (Free above ₹149)</span>
+                <span>Delivery Fee (Free above ₹{freeDeliveryThreshold})</span>
                 <span className="font-semibold text-slate-900">
                   {cartSummary.deliveryFee === 0 ? (
                     <span className="text-emerald-600 font-bold">FREE</span>
@@ -125,8 +127,8 @@ export const CartDrawer: React.FC = () => {
               <span className="flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-lime-600 fill-lime-600" />
                 {cartSummary.amountForFreeDelivery > 0
-                  ? `Add ₹${cartSummary.amountForFreeDelivery.toFixed(0)} more to unlock FREE delivery (above ₹149)`
-                  : 'Yay! You unlocked FREE delivery (saved ₹20)'}
+                  ? `Add ₹${cartSummary.amountForFreeDelivery.toFixed(0)} more to unlock FREE delivery (above ₹${freeDeliveryThreshold})`
+                  : `Yay! You unlocked FREE delivery (saved ₹${deliveryFeeRate})`}
               </span>
               <span>{cartSummary.freeDeliveryProgress}%</span>
             </div>
@@ -228,7 +230,7 @@ export const CartDrawer: React.FC = () => {
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {COUPON_CODES.map((c) => (
+                  {coupons.map((c) => (
                     <button
                       key={c.code}
                       type="button"

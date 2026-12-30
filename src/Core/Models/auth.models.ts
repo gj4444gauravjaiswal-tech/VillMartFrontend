@@ -29,7 +29,7 @@ export interface RegisterRequest {
   password: string;
   confirmPassword: string;
   phoneNumber?: string;
-  roleName?: 'User' | 'Shopkeeper' | 'DeliveryPartner';
+  roleName?: 'Customer' | 'Shopkeeper' | 'DeliveryPartner' | 'Service';
   deviceToken?: string;
 }
 

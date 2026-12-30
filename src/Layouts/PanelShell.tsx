@@ -39,15 +39,20 @@ export const PanelShell: React.FC<PanelShellProps> = ({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const name = user?.fullName || user?.email?.split('@')[0] || fallbackName;
   const initials = name.slice(0, 2).toUpperCase();
   const current = groups.find((i) => pathname.startsWith(i.to))?.label ?? consoleName;
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setOpen(false);
     try {
       await logout();
     } finally {
+      setLoggingOut(false);
       navigate('/login', { replace: true });
     }
   };
@@ -103,9 +108,14 @@ export const PanelShell: React.FC<PanelShellProps> = ({
             <Store className="w-5 h-5" />
             <span>Back to Store</span>
           </Link>
-          <button type="button" className="eco-shell__link w-full cursor-pointer !text-red-600" onClick={() => void handleLogout()}>
+          <button
+            type="button"
+            disabled={loggingOut}
+            className="eco-shell__link w-full cursor-pointer !text-red-600 disabled:opacity-60"
+            onClick={() => void handleLogout()}
+          >
             <LogOut className="w-5 h-5" />
-            <span>Logout</span>
+            <span>{loggingOut ? 'Logging out…' : 'Logout'}</span>
           </button>
         </div>
       </aside>

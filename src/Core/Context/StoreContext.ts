@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { CouponCode, DeliveryHub, Product } from '@/Core/Data/catalog.data';
+import type { CouponCode, DeliveryHub, Product, StoreCategory } from '@/Core/Data/catalog.data';
 
 export interface CartItem {
   productId: number;
@@ -66,6 +66,17 @@ export interface OrderRecord {
 }
 
 export interface StoreContextValue {
+  // Live API-backed catalog state
+  products: Product[];
+  categories: StoreCategory[];
+  coupons: CouponCode[];
+  catalogLoading: boolean;
+  catalogError: string | null;
+  freeDeliveryThreshold: number;
+  deliveryFeeRate: number;
+  handlingFeeRate: number;
+  refreshCatalog: () => Promise<void>;
+
   cart: CartItem[];
   wishlist: number[];
   addresses: SavedAddress[];

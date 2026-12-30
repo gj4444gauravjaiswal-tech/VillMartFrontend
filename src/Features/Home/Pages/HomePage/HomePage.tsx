@@ -1,341 +1,296 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, BellRing, Copy, Store, Zap } from "lucide-react";
-import { CATALOG_PRODUCTS, STORE_CATEGORIES } from "@/Core/Data/catalog.data";
-import type { Product as CatalogProduct } from "@/Core/Data/catalog.data"; // same path catalog.data.ts imports Product from
-import { villageMartApi } from "@/Core/Services/villagemart.service";
+import { ArrowRight, Copy, MapPin, Package, Store, Tag, Zap } from "lucide-react";
 import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
+import { marketplaceService, type NearbyShopDto } from "@/Core/Services/marketplace.service";
 import { ProductCard } from "@/Shared";
 import "./HomePage.scss";
 
-const GALLERY_IMAGES: string[] = [
-  "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=500&q=80",
-  "https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=500&q=80",
-  "https://images.unsplash.com/photo-1621506289937-a8e4df240d0b?auto=format&fit=crop&w=500&q=80",
-  "https://images.unsplash.com/photo-1547514701-42782101795e?auto=format&fit=crop&w=500&q=80",
-  "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80",
-  "https://images.unsplash.com/photo-1541344999736-83eca272f6fc?auto=format&fit=crop&w=500&q=80",
-];
-
 export const HomePage: React.FC = () => {
-  const { selectedHub } = useStore();
-  const { enableWebPush, channels, permissionStatus, showToast } = useNotifications();
-  const [liveBestSellers, setLiveBestSellers] = useState<CatalogProduct[]>([]);
+  const {
+    products,
+    categories,
+    coupons,
+    catalogLoading,
+    catalogError,
+    freeDeliveryThreshold,
+    deliveryFeeRate,
+    selectedHub,
+    refreshCatalog,
+  } = useStore();
+  const { showToast } = useNotifications();
+  const [nearbyShops, setNearbyShops] = useState<NearbyShopDto[]>([]);
 
   useEffect(() => {
     let active = true;
-    villageMartApi
-      .getProducts({ pageNumber: 1, pageSize: 10 })
+    marketplaceService
+      .getNearbyShops()
       .then((res) => {
-        if (!active || !res?.data?.length) return;
-        setLiveBestSellers(
-          res.data.slice(0, 5).map((dto) => ({
-            id: dto.numericId,
-            publicId: dto.id,
-            slug: dto.slug || `prod-${dto.numericId}`,
-            title: dto.productTitle || dto.productName,
-            brand: dto.brand || dto.shopName || "VillageMart",
-            shopkeeperId: dto.shopkeeperId ?? undefined,
-            shopName: dto.shopName || undefined,
-            categorySlug: (dto.categoryName || "general").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-            categoryName: dto.categoryName || "General",
-            categorySectionSlug: (dto.catSectionName || dto.catSectionTitle || "featured")
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, "-"),
-            categorySectionName: dto.catSectionName || dto.catSectionTitle || "Featured",
-            price: dto.price,
-            oldPrice: dto.oldPrice ?? null,
-            discountPercent: dto.discountPercent ?? null,
-            rating: dto.rating || 4.8,
-            reviewCount: dto.reviewCount || 12,
-            unit: dto.unit || "1 pack",
-            img:
-              dto.productImage ||
-              "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80",
-            description: dto.productDesc || dto.productName,
-            highlights: ["Fresh Stock", `${dto.etaMinutes || 12} Min Delivery`],
-            inStock: dto.stockQuantity > 0,
-            isOrganic: dto.isOrganic,
-            isBestSeller: dto.isBestSeller,
-            isTrending: dto.isTrending,
-            etaMinutes: dto.etaMinutes || 12,
-            variants: [{ id: `${dto.id}-default`, label: dto.unit || "1 pack", price: dto.price }],
-          })),
-        );
+        if (!active) return;
+        const list = res.data?.data;
+        setNearbyShops(Array.isArray(list) ? list.slice(0, 4) : []);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setNearbyShops([]);
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  const bestSellers =
-    liveBestSellers.length > 0
-      ? liveBestSellers
-      : CATALOG_PRODUCTS.filter((p) => p.isBestSeller).slice(0, 5);
-  const flashDeals = CATALOG_PRODUCTS.filter((p) => (p.discountPercent ?? 0) >= 15).slice(0, 5);
+  const bestSellers = useMemo(() => {
+    const flagged = products.filter((p) => p.isBestSeller || p.isTrending);
+    return (flagged.length > 0 ? flagged : products).slice(0, 5);
+  }, [products]);
 
-  const copyCoupon = () => {
-    navigator.clipboard?.writeText("VILLAGE20").catch(() => {});
+  const flashDeals = useMemo(() => {
+    return products
+      .filter((p) => (p.discountPercent ?? 0) > 0 || (p.oldPrice != null && p.oldPrice > p.price))
+      .slice(0, 5);
+  }, [products]);
+
+  const featuredCoupon = coupons[0] ?? null;
+
+  const copyCoupon = (code: string, title: string) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
     showToast({
-      title: "Coupon Copied: VILLAGE20",
-      body: "Apply VILLAGE20 in your basket for 20% off orders above ₹149!",
+      title: `Coupon Copied: ${code}`,
+      body: title || `Apply ${code} at checkout!`,
       variant: "success",
     });
   };
 
   return (
-    <div className="eco-home">
-      {/* 1. Blinkit-Style Hero Banner */}
-      <section className="eco-home__hero py-12 sm:py-18 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 items-center gap-10">
-          <div className="space-y-5 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wider uppercase text-lime-900 bg-white/90 px-4 py-1.5 rounded-full shadow-xs">
+    <div className="eco-home bg-slate-50/40">
+      {/* Compact Blinkit-style Express Hero */}
+      <section className="eco-home__hero py-8 sm:py-12 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="space-y-4 text-center lg:text-left max-w-xl">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-lime-900 bg-white/95 px-3.5 py-1.5 rounded-full shadow-2xs">
               <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              <span>VillageMart • {selectedHub.etaMinutes} Min Delivery • Free Above ₹149</span>
+              <span>
+                Delivery in {selectedHub.etaMinutes} mins • Free above ₹{freeDeliveryThreshold}
+              </span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl xl:text-6xl font-extrabold text-slate-900 leading-tight">
-              Your Local Shops & Fresh Mart <br />
-              <span className="text-lime-700">In {selectedHub.etaMinutes} Minutes</span>
+            <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight">
+              Daily essentials, delivered <span className="text-lime-700">in minutes</span>
             </h1>
 
-            <p className="text-slate-700 text-base sm:text-lg max-w-lg mx-auto lg:mx-0">
-              Shop fresh fruits, A2 dairy, pantry staples & daily essentials from verified
-              local shopkeepers, dispatched from <strong>{selectedHub.hubName}</strong>.
+            <p className="text-slate-700 text-sm sm:text-base">
+              Fresh groceries & essentials straight from verified local shops near you.
+              Only ₹{deliveryFeeRate} delivery fee on orders below ₹{freeDeliveryThreshold}.
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-3">
+            <div className="pt-1 flex flex-wrap items-center justify-center lg:justify-start gap-3">
               <Link
                 to="/shop"
-                className="inline-flex items-center gap-2 bg-lime-600 hover:bg-lime-700 text-white font-bold text-sm px-7 py-3.5 rounded-full shadow-lg shadow-lime-600/25 transition-all hover:-translate-y-0.5"
+                className="inline-flex items-center gap-2 bg-lime-600 hover:bg-lime-700 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-md shadow-lime-600/20 transition"
               >
-                <span>SHOP EXPRESS</span>
+                <span>Shop Now</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
-
               <Link
-                to="/become-seller"
-                className="inline-flex items-center gap-2 bg-amber-400 hover:bg-amber-500 text-slate-900 font-extrabold text-sm px-6 py-3.5 rounded-full shadow-sm transition"
+                to="/nearby-shops"
+                className="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-800 font-bold text-sm px-5 py-3 rounded-xl border border-slate-200 transition"
               >
-                <Store className="w-4 h-4" />
-                <span>Sell on VillageMart</span>
+                <MapPin className="w-4 h-4 text-lime-700" />
+                <span>Nearby Shops</span>
               </Link>
-
-              {(!channels.webPush || permissionStatus !== "granted") && (
-                <button
-                  type="button"
-                  onClick={() => void enableWebPush()}
-                  className="inline-flex items-center gap-2 bg-white/90 hover:bg-white text-slate-800 font-bold text-sm px-5 py-3.5 rounded-full border border-lime-300 shadow-xs transition cursor-pointer"
-                >
-                  <BellRing className="w-4 h-4 text-lime-700" />
-                  <span>Live Alerts</span>
-                </button>
-              )}
             </div>
           </div>
 
-          <div className="flex justify-center">
-            <img
-              src="https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=900&q=85"
-              alt="VillageMart Fresh Groceries"
-              className="w-full max-w-md sm:max-w-lg rounded-3xl shadow-2xl object-cover aspect-[4/3]"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Service Guarantees Bar */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10">
-        <div className="bg-white rounded-2xl shadow-md border border-slate-100 p-5 sm:p-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {[
-            { icon: "⚡", title: "10-Minute Delivery", desc: "Hyperlocal dark stores & shops" },
-            { icon: "🚚", title: "Free Delivery ₹149+", desc: "Only ₹20 delivery fee below ₹149" },
-            { icon: "💳", title: "Razorpay & COD", desc: "UPI, Cards, Wallets & Cash" },
-            { icon: "🔔", title: "Live Web & Mobile Alerts", desc: "Instant rider & shop updates" },
-          ].map((item) => (
-            <div key={item.title} className="flex items-center gap-4">
-              <span className="text-2xl bg-lime-50 w-12 h-12 rounded-2xl flex items-center justify-center shrink-0">
-                {item.icon}
-              </span>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">{item.title}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{item.desc}</p>
+          {featuredCoupon && (
+            <div className="w-full max-w-sm rounded-3xl bg-white/95 border border-lime-200 p-5 shadow-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-lime-700 bg-lime-100 px-2.5 py-1 rounded-full">
+                  <Tag className="w-3 h-3" /> Live Offer
+                </span>
+                <span className="text-xs font-bold text-slate-500">
+                  Min ₹{featuredCoupon.minOrder}
+                </span>
               </div>
+              <p className="text-lg font-extrabold text-slate-900">{featuredCoupon.title}</p>
+              {featuredCoupon.description && (
+                <p className="text-xs text-slate-600">{featuredCoupon.description}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => copyCoupon(featuredCoupon.code, featuredCoupon.title)}
+                className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-lime-600 hover:bg-lime-700 text-white text-xs font-extrabold cursor-pointer transition"
+              >
+                <span>Use Code: {featuredCoupon.code}</span>
+                <Copy className="w-3.5 h-3.5" />
+              </button>
             </div>
-          ))}
+          )}
         </div>
       </section>
 
-      {/* 3. Shop By Category */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="text-lime-600 font-bold text-xs uppercase tracking-wider">Instant Aisles</p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
-              Shop By Category
-            </h2>
+      {catalogError && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+            <span className="font-semibold">{catalogError}</span>
+            <button
+              type="button"
+              onClick={() => void refreshCatalog()}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
-          <Link to="/shop" className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1">
+        </div>
+      )}
+
+      {/* Shop By Category (live API) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div className="flex items-end justify-between gap-4 mb-6">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+            Shop by Category
+          </h2>
+          <Link
+            to="/shop"
+            className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1"
+          >
             See all <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3.5 sm:gap-4">
-          {STORE_CATEGORIES.map((cat) => (
-            <Link
-              key={cat.slug}
-              to={`/shop/${cat.slug}`}
-              className="eco-home__collection-card group flex flex-col items-center text-center"
-            >
-              <div className={`${cat.bgClass} w-full aspect-square rounded-2xl overflow-hidden p-2 shadow-2xs`}>
-                <img
-                  src={cat.img}
-                  alt={cat.name}
-                  className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
-              <span className="mt-2 text-xs font-bold text-slate-800 group-hover:text-lime-700 leading-tight">
-                {cat.shortName}
-              </span>
-            </Link>
-          ))}
-        </div>
+        {catalogLoading && categories.length === 0 ? (
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 gap-3.5">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="aspect-square rounded-2xl bg-slate-200/70 animate-pulse" />
+            ))}
+          </div>
+        ) : categories.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-100 p-8 text-center text-sm text-slate-500">
+            No categories available yet. Add categories from the Admin console.
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 gap-3.5 sm:gap-4">
+            {categories.map((cat) => (
+              <Link
+                key={cat.id ?? cat.slug}
+                to={`/shop/${cat.slug}`}
+                className="eco-home__collection-card group flex flex-col items-center text-center"
+              >
+                <div
+                  className={`${cat.bgClass} w-full aspect-square rounded-2xl overflow-hidden p-2 shadow-2xs flex items-center justify-center`}
+                >
+                  {cat.img ? (
+                    <img
+                      src={cat.img}
+                      alt={cat.name}
+                      className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
+                    />
+                  ) : (
+                    <Package className="w-8 h-8 text-slate-500" />
+                  )}
+                </div>
+                <span className="mt-2 text-xs font-bold text-slate-800 group-hover:text-lime-700 leading-tight line-clamp-2">
+                  {cat.name}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* 4. Best Sellers */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="text-lime-600 font-bold text-xs uppercase tracking-wider">Top Rated</p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Best Sellers</h2>
-          </div>
-          <Link to="/shop" className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1">
+      {/* Best Sellers (live API) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-10">
+        <div className="flex items-end justify-between gap-4 mb-6">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+            Popular Near You
+          </h2>
+          <Link
+            to="/shop"
+            className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1"
+          >
             View all <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-          {bestSellers.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {catalogLoading && products.length === 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-64 rounded-2xl bg-slate-200/70 animate-pulse" />
+            ))}
+          </div>
+        ) : bestSellers.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-100 p-8 text-center text-sm text-slate-500">
+            No products listed yet. Products added by sellers will appear here automatically.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+            {bestSellers.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* 5. Multi-Vendor & Promo Banner */}
-      <section className="eco-home__promo py-14 sm:py-18 px-4 sm:px-6 my-2">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 items-center gap-10">
-          <div className="space-y-4 text-white text-center lg:text-left">
-            <span className="inline-block text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-white/20">
-              VillageMart Offer • Free Delivery Above ₹149
-            </span>
-            <h2 className="text-3xl sm:text-5xl font-extrabold leading-tight">
-              Fresh Groceries & <br />
-              Local Store Brands
-            </h2>
-            <p className="text-teal-50 text-sm sm:text-base max-w-md mx-auto lg:mx-0">
-              Order from multiple verified shopkeepers on one platform or register your own
-              store to reach thousands of customers in 10 minutes.
-            </p>
-            <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-3">
-              <Link
-                to="/shop/juices-beverages"
-                className="inline-block bg-white text-teal-900 hover:bg-teal-50 font-bold text-xs uppercase tracking-wider px-7 py-3.5 rounded-full shadow-md transition"
-              >
-                Shop Juices
-              </Link>
-              <button
-                type="button"
-                onClick={copyCoupon}
-                className="inline-flex items-center gap-2 border border-white/50 bg-white/10 hover:bg-white/20 text-white font-bold text-xs px-5 py-3.5 rounded-full cursor-pointer transition"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Code: VILLAGE20</span>
-              </button>
+      {/* Flash Deals (live API — only shown when discounted products exist) */}
+      {flashDeals.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-10">
+          <div className="flex items-end justify-between gap-4 mb-6">
+            <div>
+              <p className="text-red-500 font-bold text-xs uppercase tracking-wider">Limited Offers</p>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">Deals & Discounts</h2>
             </div>
-          </div>
-
-          <div className="flex justify-center">
-            <img
-              src="https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80"
-              alt="VillageMart Cold-Pressed Juices"
-              className="w-full max-w-md rounded-3xl shadow-xl object-cover aspect-[4/3]"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Flash Deals */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="text-red-500 font-bold text-xs uppercase tracking-wider">Up To 25% Off</p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
-              Flash Deals Near You
-            </h2>
-          </div>
-          <Link to="/shop?filter=deals" className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1">
-            All deals <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-          {flashDeals.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* 7. Category Sections Directory & Gallery */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 space-y-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {STORE_CATEGORIES.slice(0, 6).map((cat) => (
-            <div
-              key={cat.slug}
-              className="bg-white rounded-2xl border border-slate-100 p-5 flex items-center gap-5 hover:shadow-md transition"
+            <Link
+              to="/shop?filter=deals"
+              className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1"
             >
-              <img
-                src={cat.img}
-                alt={cat.name}
-                className="w-24 h-24 rounded-xl object-cover shrink-0 bg-slate-50"
-              />
-              <div>
-                <Link
-                  to={`/shop/${cat.slug}`}
-                  className="font-bold text-slate-900 hover:text-lime-700 text-base block mb-2"
-                >
-                  {cat.name}
-                </Link>
-                <ul className="space-y-1 text-xs text-slate-500">
-                  {cat.sections.map((sec) => (
-                    <li key={sec.slug}>
-                      <Link
-                        to={`/shop/${cat.slug}?section=${sec.slug}`}
-                        className="hover:text-lime-600 transition"
-                      >
-                        {sec.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ))}
-        </div>
+              All deals <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+            {flashDeals.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {GALLERY_IMAGES.map((src, idx) => (
-            <div key={idx} className="rounded-2xl overflow-hidden aspect-square group shadow-sm">
-              <img
-                src={src}
-                alt={`VillageMart gallery ${idx + 1}`}
-                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-              />
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Nearby Verified Shops (live API — only shown when shops exist) */}
+      {nearbyShops.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+          <div className="flex items-end justify-between gap-4 mb-6">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+              Nearby Local Shops
+            </h2>
+            <Link
+              to="/nearby-shops"
+              className="text-xs sm:text-sm font-bold text-lime-700 hover:underline flex items-center gap-1"
+            >
+              Explore all <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {nearbyShops.map((shop) => (
+              <div
+                key={shop.shopkeeperId}
+                className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs hover:shadow-md transition flex items-start gap-3"
+              >
+                <div className="w-11 h-11 rounded-xl bg-lime-100 text-lime-700 flex items-center justify-center shrink-0">
+                  <Store className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-900 truncate">{shop.shopName}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{shop.deliveryModeLabel}</p>
+                  <div className="flex items-center gap-2 mt-2 text-[11px] font-bold">
+                    <span className="text-lime-700 bg-lime-50 px-2 py-0.5 rounded-full">
+                      {shop.estimatedMinutes} mins
+                    </span>
+                    <span className="text-slate-500">{shop.distanceKm.toFixed(1)} km</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

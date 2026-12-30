@@ -236,18 +236,21 @@ export const notificationService = {
       createdAt: string;
     }>
   > {
+    type ServerNotification = {
+      id: number;
+      title: string;
+      message: string;
+      dataJson?: string | null;
+      isRead: boolean;
+      createdAt: string;
+    };
     try {
       const { data } = await http.get<{
-        data?: Array<{
-          id: number;
-          title: string;
-          message: string;
-          dataJson?: string | null;
-          isRead: boolean;
-          createdAt: string;
-        }>;
+        data?: ServerNotification[] | { data?: ServerNotification[]; items?: ServerNotification[] };
       }>('/api/Notifications/Get-Notification', { timeout: 5000 });
-      return data?.data ?? [];
+      const payload = data?.data;
+      if (Array.isArray(payload)) return payload;
+      return payload?.data ?? payload?.items ?? [];
     } catch {
       return [];
     }
@@ -255,7 +258,8 @@ export const notificationService = {
 
   async markServerNotificationRead(id: number): Promise<void> {
     try {
-      await http.post('/api/Notifications/Mark-Read', { id });
+      // Backend NotificationsController.MarkRead binds [FromQuery] long? id
+      await http.post('/api/Notifications/Mark-Read', null, { params: { id } });
     } catch {
       // Ignore in offline mode
     }

@@ -35,7 +35,6 @@ export const NotificationCenter: React.FC = () => {
     isDrawerOpen,
     setDrawerOpen,
     enableWebPush,
-    simulateChannelNotification,
     markAsRead,
     markAllAsRead,
     clearNotifications,
@@ -45,42 +44,17 @@ export const NotificationCenter: React.FC = () => {
     <Drawer
       isOpen={isDrawerOpen}
       onClose={() => setDrawerOpen(false)}
-      title="Notifications & FCM"
-      subtitle={`${unreadCount} unread • ${isFirebaseLive ? 'Firebase Live' : 'Local Preview Mode'}`}
+      title="Notifications"
+      subtitle={`${unreadCount} unread • ${isFirebaseLive ? 'Push Connected' : 'In-App Updates'}`}
       footer={
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-3 gap-2">
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => simulateChannelNotification('web')}
-            >
-              Test Web
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => simulateChannelNotification('phone')}
-            >
-              Test Phone
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => simulateChannelNotification('app')}
-            >
-              Test App
-            </Button>
-          </div>
-          <Link
-            to="/user/settings"
-            onClick={() => setDrawerOpen(false)}
-            className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold text-lime-700 hover:text-lime-800 py-1.5"
-          >
-            <span>Configure Firebase Web, Phone & App Alerts</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+        <Link
+          to="/user/settings"
+          onClick={() => setDrawerOpen(false)}
+          className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold text-lime-700 hover:text-lime-800 py-1.5"
+        >
+          <span>Manage Notification Preferences</span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
       }
     >
       <div className="space-y-4">
@@ -163,7 +137,7 @@ export const NotificationCenter: React.FC = () => {
         {/* Inbox List */}
         {notifications.length === 0 ? (
           <div className="text-center py-10 text-slate-400 text-sm">
-            No notifications yet. Place an order or click a Test button below!
+            No notifications yet. Order status updates and alerts from VillageMart will appear here automatically.
           </div>
         ) : (
           <div className="space-y-2.5">

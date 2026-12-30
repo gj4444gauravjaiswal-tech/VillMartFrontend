@@ -12,6 +12,7 @@ import {
   type TopicPreferences,
 } from '@/Core/Services/notification.service';
 import { tokenService } from '@/Core/Services/token.service';
+import { AUTH_LOGOUT_EVENT } from '@/Core/Services/auth-events';
 import {
   NotificationContext,
   type AppNotificationItem,
@@ -27,18 +28,7 @@ const STORAGE_KEYS = {
   phone: 'ecolife_verified_phone_v1',
 };
 
-const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [
-  {
-    id: 'notif-welcome-1',
-    title: '⚡ 10-Minute Delivery Active in Your Area',
-    body: 'VillageMart Express Hub is stocked with fresh groceries. Use code VILLAGE20 for 20% off! Free delivery above ₹149.',
-    channel: 'in_app',
-    category: 'offer',
-    createdAt: new Date().toISOString(),
-    read: false,
-    link: '/shop',
-  },
-];
+const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [];
 
 const DEFAULT_CHANNELS: ChannelPreferences = {
   webPush: false,
@@ -186,6 +176,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return () => unsubscribe();
   }, [pushNotification]);
+
+  // Clear user-scoped notifications on logout so the next user never sees them
+  useEffect(() => {
+    const onLogout = () => {
+      setNotifications([]);
+      setVerifiedPhone(null);
+      localStorage.removeItem(STORAGE_KEYS.inbox);
+      localStorage.removeItem(STORAGE_KEYS.phone);
+    };
+    window.addEventListener(AUTH_LOGOUT_EVENT, onLogout);
+    return () => window.removeEventListener(AUTH_LOGOUT_EVENT, onLogout);
+  }, []);
 
   // Sync notifications saved in SQL Server when authenticated
   useEffect(() => {

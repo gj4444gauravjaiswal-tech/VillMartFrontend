@@ -1,17 +1,16 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Heart, ShoppingBag } from "lucide-react";
-import { CATALOG_PRODUCTS } from "@/Core/Data/catalog.data";
 import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
 import { Button, EmptyState, ProductCard } from "@/Shared";
 import "./WishlistPage.scss";
 
 export const WishlistPage: React.FC = () => {
-  const { wishlist, addToCart, setCartDrawerOpen } = useStore();
+  const { products, wishlist, addToCart, setCartDrawerOpen } = useStore();
   const { showToast } = useNotifications();
 
-  const savedProducts = CATALOG_PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const savedProducts = products.filter((p) => wishlist.includes(p.id));
 
   const moveAllToCart = () => {
     savedProducts.forEach((p) => addToCart(p.id));

@@ -53,12 +53,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await authService.logout();
+      // Do not block logout indefinitely if the API server is unreachable
+      await Promise.race([
+        authService.logout(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
+      ]);
     } catch {
       // Server not reachable: we still sign out on this device.
     } finally {
       tokenService.clear();
       setUser(null);
+      window.dispatchEvent(new Event(AUTH_LOGOUT_EVENT));
     }
   }, []);
 

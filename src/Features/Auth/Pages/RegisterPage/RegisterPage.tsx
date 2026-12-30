@@ -7,7 +7,7 @@ import "./RegisterPage.scss";
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
-  const [accountRole, setAccountRole] = useState<"User" | "Shopkeeper" | "DeliveryPartner">("User");
+  const [accountRole, setAccountRole] = useState<"Customer" | "Shopkeeper" | "DeliveryPartner" | "Service">("Customer");
   const [phoneNumber, setPhoneNumber] = useState("");
 
   const { values, errors, handleChange, handleBlur, validateAll, resetForm } = useForm({
@@ -125,12 +125,13 @@ export const RegisterPage: React.FC = () => {
               label="Register As"
               value={accountRole}
               onChange={(e) =>
-                setAccountRole(e.target.value as "User" | "Shopkeeper" | "DeliveryPartner")
+                setAccountRole(e.target.value as "Customer" | "Shopkeeper" | "DeliveryPartner" | "Service")
               }
               options={[
-                { label: "Customer (Buy Products)", value: "User" },
+                { label: "Customer (Buy Products)", value: "Customer" },
                 { label: "Shopkeeper / Seller (Register Company & Sell)", value: "Shopkeeper" },
                 { label: "Delivery Partner (Deliver Orders)", value: "DeliveryPartner" },
+                { label: "Help and Support Service", value: "Service" },
               ]}
             />
 

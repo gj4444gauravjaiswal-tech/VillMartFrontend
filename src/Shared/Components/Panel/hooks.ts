@@ -29,7 +29,10 @@ export function useLoad<T>(loader: () => Promise<T>, initial: T, deps: unknown[]
 
   const key = JSON.stringify(deps);
   useEffect(() => {
-    void reload();
+    const id = window.setTimeout(() => {
+      void reload();
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [key, reload]);
 
   return { data, loading, error, reload };

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { IndianRupee, Percent, Wallet } from 'lucide-react';
+import { IndianRupee, Percent, Save, Wallet } from 'lucide-react';
 import {
   villageMartApi,
   type AdminCommissionLedgerDto,
   type AdminDashboardDto,
 } from '@/Core/Services/villagemart.service';
+import { useNotifications } from '@/Core/Context/NotificationContext';
+import { getErrorMessage } from '@/Core/Utils/error.util';
+import { Button } from '@/Shared/Components/Button';
 import { DataTable, type Column } from '@/Shared/Components/Tables';
 import {
   LoadError,
@@ -32,13 +35,38 @@ const ZERO_DASH: AdminDashboardDto = {
 };
 
 export const AdminCommissions: React.FC = () => {
+  const { showToast } = useNotifications();
   const [search, setSearch] = useState('');
+  const [draftRates, setDraftRates] = useState<Record<number, string>>({});
+  const [savingCatId, setSavingCatId] = useState<number | null>(null);
   const term = useDebounced(search);
 
   const dashboard = useLoad(
     async () => (await villageMartApi.getAdminDashboard()) ?? ZERO_DASH,
     ZERO_DASH,
   );
+  const categoryCommissions = useLoad(
+    async () => (await villageMartApi.getCategoryCommissions()) ?? [],
+    [] as Array<{ categoryId: number; categoryName: string; commissionRate: number; isActive: boolean }>,
+  );
+
+  const saveRate = async (categoryId: number, currentRate: number) => {
+    const val = Number(draftRates[categoryId] ?? currentRate);
+    if (!Number.isFinite(val) || val < 0 || val > 100) {
+      showToast({ title: 'Invalid rate', body: 'Commission must be between 0% and 100%.', variant: 'error' });
+      return;
+    }
+    setSavingCatId(categoryId);
+    try {
+      await villageMartApi.saveCategoryCommission({ categoryId, commissionRate: val });
+      showToast({ title: 'Commission saved', body: `Updated to ${val}%`, variant: 'success' });
+      await categoryCommissions.reload();
+    } catch (err) {
+      showToast({ title: 'Save failed', body: getErrorMessage(err), variant: 'error' });
+    } finally {
+      setSavingCatId(null);
+    }
+  };
   const ledger = useLoad(
     async () =>
       (await villageMartApi.getAdminCommissionLedger({
@@ -151,6 +179,46 @@ export const AdminCommissions: React.FC = () => {
           void ledger.reload();
         }}
       />
+
+      <div className="eco-panel__card p-4 space-y-3">
+        <div>
+          <h2 className="text-base font-extrabold text-slate-900">Category-Wise Commission Rules</h2>
+          <p className="text-xs text-slate-500">Set a custom admin commission percentage (%) for each product category.</p>
+        </div>
+        {categoryCommissions.data.length === 0 ? (
+          <p className="text-xs text-slate-500">No categories found yet. Add categories first to configure commissions.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {categoryCommissions.data.map((c) => (
+              <div key={c.categoryId} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-slate-900">{c.categoryName}</p>
+                  <p className="text-[11px] text-slate-500">Current: {c.commissionRate}%</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={draftRates[c.categoryId] ?? String(c.commissionRate)}
+                    onChange={(e) => setDraftRates((p) => ({ ...p, [c.categoryId]: e.target.value }))}
+                    className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900"
+                  />
+                  <span className="text-xs font-semibold text-slate-500">%</span>
+                  <Button
+                    size="sm"
+                    disabled={savingCatId === c.categoryId}
+                    onClick={() => void saveRate(c.categoryId, c.commissionRate)}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="eco-panel__card p-2 sm:p-4">
         <DataTable

@@ -297,26 +297,83 @@ export interface DeliveryPartnerDto {
   activeDeliveries: number;
 }
 
+/**
+ * Safely extracts an array from single- or double-wrapped ApiResponse payloads
+ * (e.g. AdminPortalController double-wraps _adminService results in ApiResponse.Ok).
+ */
+function unwrapArray<T>(input: unknown): T[] {
+  let cur: unknown = input;
+  for (let i = 0; i < 4; i++) {
+    if (Array.isArray(cur)) return cur as T[];
+    if (cur && typeof cur === 'object') {
+      const obj = cur as Record<string, unknown>;
+      if (Array.isArray(obj.data)) return obj.data as T[];
+      if (Array.isArray(obj.items)) return obj.items as T[];
+      if ('data' in obj && obj.data !== cur) {
+        cur = obj.data;
+        continue;
+      }
+      if ('items' in obj && obj.items !== cur) {
+        cur = obj.items;
+        continue;
+      }
+    }
+    break;
+  }
+  return [];
+}
+
+function unwrapPaginationMeta(input: unknown): {
+  pageNumber: number;
+  pageSize: number;
+  totalRecords: number;
+  totalPages: number;
+} {
+  let cur: unknown = input;
+  for (let i = 0; i < 3; i++) {
+    if (cur && typeof cur === 'object') {
+      const obj = cur as Record<string, unknown>;
+      if (typeof obj.totalRecords === 'number' || typeof obj.pageNumber === 'number') {
+        return {
+          pageNumber: Number(obj.pageNumber ?? 1),
+          pageSize: Number(obj.pageSize ?? 20),
+          totalRecords: Number(obj.totalRecords ?? 0),
+          totalPages: Number(obj.totalPages ?? 1),
+        };
+      }
+      if ('data' in obj && obj.data !== cur) {
+        cur = obj.data;
+        continue;
+      }
+    }
+    break;
+  }
+  return { pageNumber: 1, pageSize: 20, totalRecords: 0, totalPages: 1 };
+}
+
 export const villageMartApi = {
-  // Categories
+  // Categories (uses public/GUID CategorySectionController endpoints matching tbl_Category & sp_manageCategory)
   async getCategories(id?: string): Promise<CategoryDto[]> {
-    const res = await http.get<ApiResponse<CategoryDto[]>>('/api/Admin/Get-Category', {
+    const res = await http.get<ApiResponse<CategoryDto[]>>('/api/CategorySection/Get-Category', {
       params: id ? { Id: id } : undefined,
     });
     return res.data.data ?? [];
   },
 
   async saveCategory(formData: FormData): Promise<ApiResponse<unknown>> {
-    const res = await http.post<ApiResponse<unknown>>('/api/Admin/Save-Category', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await http.post<ApiResponse<unknown>>(
+      '/api/CategorySection/Save-Category',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
     return res.data;
   },
 
   async deleteCategory(id: string): Promise<ApiResponse<unknown>> {
-    const res = await http.delete<ApiResponse<unknown>>('/api/Admin/Delete-Category', {
-      params: { id },
-    });
+    const res = await http.delete<ApiResponse<unknown>>(
+      '/api/CategorySection/Delete-Category',
+      { params: { id } },
+    );
     return res.data;
   },
 
@@ -587,10 +644,29 @@ export const villageMartApi = {
     return res.data.data;
   },
 
-  // Admin
+  // Admin (/api/v1/admin/*)
   async getAdminDashboard(): Promise<AdminDashboardDto> {
-    const res = await http.get<ApiResponse<AdminDashboardDto>>('/api/Admin/Get-Dashboard');
-    return res.data.data;
+    const res = await http.get<ApiResponse<AdminDashboardDto & {
+      totalCustomers?: number;
+      totalShops?: number;
+      pendingApprovals?: number;
+      totalRevenue?: number;
+      totalCommissions?: number;
+      pendingOrders?: number;
+    }>>('/api/v1/admin/dashboard');
+    const d = res.data.data;
+    return {
+      totalUsers: d.totalUsers ?? d.totalCustomers ?? 0,
+      totalShopkeepers: d.totalShopkeepers ?? d.totalShops ?? 0,
+      pendingShopkeepers: d.pendingShopkeepers ?? d.pendingApprovals ?? 0,
+      totalProducts: d.totalProducts ?? 0,
+      totalOrders: d.totalOrders ?? 0,
+      activeOrders: d.activeOrders ?? d.pendingOrders ?? 0,
+      grossRevenue: d.grossRevenue ?? d.totalRevenue ?? 0,
+      totalAdminCommission: d.totalAdminCommission ?? d.totalCommissions ?? 0,
+      totalShopkeeperEarnings: d.totalShopkeeperEarnings ?? 0,
+      totalDeliveryPartners: d.totalDeliveryPartners ?? 0,
+    };
   },
 
   async getAdminUsers(params?: {
@@ -600,11 +676,17 @@ export const villageMartApi = {
     pageNumber?: number;
     pageSize?: number;
   }): Promise<PaginationResult<AdminUserDto>> {
-    const res = await http.get<ApiResponse<PaginationResult<AdminUserDto>>>(
-      '/api/Admin/Get-Users',
-      { params },
-    );
-    return res.data.data;
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/users', { params });
+    const raw = res.data.data;
+    const rows = unwrapArray<AdminUserDto>(raw);
+    const meta = unwrapPaginationMeta(raw);
+    return {
+      data: rows,
+      pageNumber: meta.pageNumber,
+      pageSize: meta.pageSize,
+      totalRecords: meta.totalRecords || rows.length,
+      totalPages: meta.totalPages,
+    };
   },
 
   async saveAdminUser(payload: {
@@ -612,15 +694,13 @@ export const villageMartApi = {
     roleName?: string;
     status?: boolean;
   }): Promise<ApiResponse<unknown>> {
-    const res = await http.post<ApiResponse<unknown>>('/api/Admin/Save-User', payload);
+    const res = await http.post<ApiResponse<unknown>>('/api/v1/admin/users/save', payload);
     return res.data;
   },
 
   async getDeliveryPartners(): Promise<DeliveryPartnerDto[]> {
-    const res = await http.get<ApiResponse<DeliveryPartnerDto[]>>(
-      '/api/Admin/Get-DeliveryPartners',
-    );
-    return res.data.data ?? [];
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/delivery-partners');
+    return unwrapArray<DeliveryPartnerDto>(res.data.data);
   },
 
   async getAdminCommissionLedger(params?: {
@@ -629,10 +709,36 @@ export const villageMartApi = {
     pageNumber?: number;
     pageSize?: number;
   }): Promise<PaginationResult<AdminCommissionLedgerDto>> {
-    const res = await http.get<ApiResponse<PaginationResult<AdminCommissionLedgerDto>>>(
-      '/api/Admin/Get-Commission-Ledger',
-      { params },
-    );
-    return res.data.data;
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/commission-ledger', { params });
+    const raw = res.data.data;
+    const rows = unwrapArray<AdminCommissionLedgerDto>(raw);
+    const meta = unwrapPaginationMeta(raw);
+    return {
+      data: rows,
+      pageNumber: meta.pageNumber,
+      pageSize: meta.pageSize,
+      totalRecords: meta.totalRecords || rows.length,
+      totalPages: meta.totalPages,
+    };
+  },
+
+  async getCategoryCommissions(): Promise<Array<{
+    categoryId: number;
+    categoryName: string;
+    commissionRate: number;
+    isActive: boolean;
+  }>> {
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/category-commissions');
+    return unwrapArray<{
+      categoryId: number;
+      categoryName: string;
+      commissionRate: number;
+      isActive: boolean;
+    }>(res.data.data);
+  },
+
+  async saveCategoryCommission(payload: { categoryId: number; commissionRate: number }): Promise<ApiResponse<boolean>> {
+    const res = await http.post<ApiResponse<boolean>>('/api/v1/admin/category-commissions', payload);
+    return res.data;
   },
 };

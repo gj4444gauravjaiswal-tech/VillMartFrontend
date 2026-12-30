@@ -1,58 +1,16 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Filter, Layers, Search, SlidersHorizontal, Zap, X } from "lucide-react";
-import { CATALOG_PRODUCTS, STORE_CATEGORIES } from "@/Core/Data/catalog.data";
-import type { Product as CatalogProduct } from "@/Core/Data/catalog.data";
-import { villageMartApi, type ApiProductDto } from "@/Core/Services/villagemart.service";
 import { useStore } from "@/Core/Context/StoreContext";
 import { Button, EmptyState, ProductCard } from "@/Shared";
 import "./ShopPage.scss";
-
-function mapApiProduct(dto: ApiProductDto): CatalogProduct {
-  const catSlug = (dto.categoryName || "general")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  const secSlug = (dto.catSectionName || dto.catSectionTitle || "featured")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  return {
-    id: dto.numericId,
-    slug: dto.slug || `prod-${dto.numericId}`,
-    title: dto.productTitle || dto.productName,
-    brand: dto.brand || dto.shopName || "VillageMart",
-    shopkeeperId: dto.shopkeeperId ?? undefined,
-    shopName: dto.shopName || undefined,
-    categorySlug: catSlug,
-    categoryName: dto.categoryName || "General",
-    categorySectionSlug: secSlug,
-    categorySectionName: dto.catSectionName || dto.catSectionTitle || "Featured",
-    price: dto.price,
-    oldPrice: dto.oldPrice ?? null,
-    discountPercent: dto.discountPercent ?? null,
-
-    rating: dto.rating || 4.8,
-    reviewCount: dto.reviewCount || 12,
-    unit: dto.unit || "1 pack",
-    img: dto.productImage || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80",
-    description: dto.productDesc || dto.productName,
-    highlights: ["Fresh Stock", `${dto.etaMinutes || 12} Min Delivery`],
-    inStock: dto.stockQuantity > 0,
-    isOrganic: dto.isOrganic,
-    isBestSeller: dto.isBestSeller,
-    isTrending: dto.isTrending,
-    etaMinutes: dto.etaMinutes || 12,
-    variants: [{ id: `${dto.id}-default`, label: dto.unit || "1 pack", price: dto.price }],
-  };
-}
 
 type SortOption = "featured" | "price_asc" | "price_desc" | "discount" | "rating";
 
 export const ShopPage: React.FC = () => {
   const { category } = useParams<{ category?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectedHub } = useStore();
+  const { products: allCatalogProducts, categories, selectedHub, catalogLoading, freeDeliveryThreshold } = useStore();
 
   const initialQuery = searchParams.get("q") || "";
   const initialFilter = searchParams.get("filter") || "";
@@ -63,35 +21,19 @@ export const ShopPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>("featured");
   const [onlyOrganic, setOnlyOrganic] = useState(initialFilter === "organic");
   const [onlyDeals, setOnlyDeals] = useState(initialFilter === "deals");
-  const [liveProducts, setLiveProducts] = useState<CatalogProduct[]>([]);
 
-  useEffect(() => {
-    let active = true;
-    villageMartApi
-      .getProducts({ pageNumber: 1, pageSize: 60 })
-      .then((res) => {
-        if (active && res?.data?.length) {
-          setLiveProducts(res.data.map(mapApiProduct));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const activeCategory = categories.find((c) => c.slug === category);
 
-  const allCatalogProducts = useMemo(() => {
-    const liveSlugs = new Set(liveProducts.map((p) => p.slug));
-    return [...liveProducts, ...CATALOG_PRODUCTS.filter((p) => !liveSlugs.has(p.slug))];
-  }, [liveProducts]);
-
-  const activeCategory = STORE_CATEGORIES.find((c) => c.slug === category);
-
-  // CategorySection options dynamically scoped to the selected Category (or all sections)
   const availableSections = useMemo(() => {
-    if (activeCategory) return activeCategory.sections;
-    return STORE_CATEGORIES.flatMap((c) => c.sections);
-  }, [activeCategory]);
+    const map = new Map<string, string>();
+    allCatalogProducts.forEach((p) => {
+      if (category && p.categorySlug !== category) return;
+      if (p.categorySectionSlug && p.categorySectionName) {
+        map.set(p.categorySectionSlug, p.categorySectionName);
+      }
+    });
+    return Array.from(map.entries()).map(([slug, name]) => ({ slug, name }));
+  }, [allCatalogProducts, category]);
 
   // Product-wise filter options scoped to Category + CategorySection
   const availableProductChoices = useMemo(() => {
@@ -186,7 +128,7 @@ export const ShopPage: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-lime-700 bg-lime-100 px-3 py-1 rounded-full mb-2">
               <Zap className="w-3.5 h-3.5 fill-lime-600" />
-              <span>VillageMart {selectedHub.etaMinutes}-Min Storefront • Free delivery above ₹149</span>
+              <span>VillageMart {selectedHub.etaMinutes}-Min Storefront • Free delivery above ₹{freeDeliveryThreshold}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
               {activeCategory ? activeCategory.name : "All Fresh Groceries & Essentials"}
@@ -306,10 +248,10 @@ export const ShopPage: React.FC = () => {
                 }`}
               >
                 <span>All Categories</span>
-                <span className="text-[10px] opacity-80 ml-2">{CATALOG_PRODUCTS.length}</span>
+                <span className="text-[10px] opacity-80 ml-2">{allCatalogProducts.length}</span>
               </Link>
 
-              {STORE_CATEGORIES.map((cat) => {
+              {categories.map((cat) => {
                 const isActive = category === cat.slug;
                 return (
                   <Link
@@ -360,7 +302,13 @@ export const ShopPage: React.FC = () => {
 
           {/* Products Grid */}
           <div className="lg:col-span-9">
-            {filteredProducts.length === 0 ? (
+            {catalogLoading && filteredProducts.length === 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="h-64 rounded-2xl bg-slate-200/70 animate-pulse" />
+                ))}
+              </div>
+            ) : filteredProducts.length === 0 ? (
               <EmptyState
                 icon={<Search className="w-8 h-8" />}
                 title="No matching groceries found"

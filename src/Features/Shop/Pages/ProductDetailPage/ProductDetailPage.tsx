@@ -10,7 +10,6 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { CATALOG_PRODUCTS } from "@/Core/Data/catalog.data";
 import { useStore } from "@/Core/Context/StoreContext";
 import {
   Badge,
@@ -24,6 +23,8 @@ import "./ProductDetailPage.scss";
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const {
+    products,
+    catalogLoading,
     getCartQuantity,
     addToCart,
     incrementCartItem,
@@ -34,8 +35,8 @@ export const ProductDetailPage: React.FC = () => {
   } = useStore();
 
   const product = useMemo(
-    () => CATALOG_PRODUCTS.find((p) => p.slug === slug),
-    [slug],
+    () => products.find((p) => p.slug === slug),
+    [products, slug],
   );
 
   const [selectedVariantId, setSelectedVariantId] = useState(
@@ -47,8 +48,8 @@ export const ProductDetailPage: React.FC = () => {
       <div className="max-w-4xl mx-auto py-16 px-4">
         <EmptyState
           icon={<Zap className="w-8 h-8" />}
-          title="Product not found"
-          description="This item may have moved or is currently out of rotation."
+          title={catalogLoading ? "Loading product…" : "Product not found"}
+          description={catalogLoading ? "Fetching latest price & stock from store." : "This item may have moved or is currently out of rotation."}
           action={
             <Link to="/shop">
               <Button>Return to Shop</Button>
@@ -66,7 +67,7 @@ export const ProductDetailPage: React.FC = () => {
   const displayPrice = activeVariant.price;
   const displayOldPrice = activeVariant.oldPrice ?? product.oldPrice;
 
-  const relatedProducts = CATALOG_PRODUCTS.filter(
+  const relatedProducts = products.filter(
     (p) => p.categorySlug === product.categorySlug && p.id !== product.id,
   ).slice(0, 4);
 

@@ -1,22 +1,30 @@
 import { useState } from "react";
-import { NavLink, Link, Outlet } from "react-router-dom";
+import { NavLink, Link, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/Core/Context/useAuth";
 import { dashboardPathFor } from "@/Core/Utils/role.util";
 import "./AuthLayout.scss";
 
 export const AuthLayout: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Resolves to "/admin/dashboard", "/user/dashboard", or "/login" if not signed in
-  const dashboardRoute = user ? dashboardPathFor(user.role) : "/forbidden";
+  const navItems = isAuthenticated && user
+    ? [
+        { to: "/", label: "Home", end: true },
+        { to: dashboardPathFor(user.role), label: "Dashboard", end: false },
+      ]
+    : [
+        { to: "/", label: "Home", end: true },
+        { to: "/login", label: "Login", end: false },
+        { to: "/register", label: "Register", end: false },
+      ];
 
-  const navItems = [
-    { to: "/", label: "Home", end: true },
-    { to: "/login", label: "Login" },
-    { to: "/register", label: "Register" },
-    { to: dashboardRoute, label: "Dashboard" },
-  ];
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await logout();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="eco-auth-layout min-h-screen w-full flex flex-col m-0 p-0">
@@ -24,14 +32,15 @@ export const AuthLayout: React.FC = () => {
       <header className="eco-auth-layout__header sticky top-0 z-50 w-full h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="w-full h-full px-5 sm:px-8 lg:px-12 flex items-center justify-between">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-900">
-              <Link to="/" className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center shrink-0">
-                <span className="px-2 py-0.5 rounded-xl bg-amber-400 text-slate-900 mr-1.5 text-base font-black shadow-2xs">
-                  VM
-                </span>
-                <span className="text-slate-900">Village</span>
-                <span className="text-lime-600">Mart</span>
-              </Link>
+          <Link
+            to="/"
+            className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center shrink-0"
+          >
+            <span className="px-2 py-0.5 rounded-xl bg-amber-400 text-slate-900 mr-1.5 text-base font-black shadow-2xs">
+              VM
+            </span>
+            <span className="text-slate-900">Village</span>
+            <span className="text-lime-600">Mart</span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -53,10 +62,15 @@ export const AuthLayout: React.FC = () => {
               </NavLink>
             ))}
 
-            <Link to="/logout"
-              className="ml-2 px-4 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-all text-xs font-bold">
-              Logout
-            </Link>
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="ml-2 px-4 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-all text-xs font-bold cursor-pointer"
+              >
+                Logout
+              </button>
+            )}
           </nav>
 
           {/* Mobile Menu Button */}
@@ -100,13 +114,15 @@ export const AuthLayout: React.FC = () => {
                 {item.label}
               </NavLink>
             ))}
-            <Link
-              to="/logout"
-              onClick={() => setMenuOpen(false)}
-              className="text-sm font-semibold text-red-600 py-1.5 border-t border-slate-100 mt-1"
-            >
-              Logout
-            </Link>
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="text-left text-sm font-semibold text-red-600 py-1.5 border-t border-slate-100 mt-1 cursor-pointer"
+              >
+                Logout
+              </button>
+            )}
           </div>
         )}
       </header>

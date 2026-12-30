@@ -38,6 +38,16 @@ import {
   ManageUsers,
 } from '@/Features/Admin';
 import DeliveryDashboard from '@/Features/Delivery/DeliveryDashboard';
+import { NearbyShopsPage } from '@/Features/Shop/Pages/NearbyShopsPage/NearbyShopsPage';
+import { CompareProductsPage } from '@/Features/Shop/Pages/CompareProductsPage/CompareProductsPage';
+import { SupportCenter } from '@/Features/Common/SupportCenter';
+import { AdminPortalPage } from '@/Features/Admin/Dashboard/AdminPortalPage';
+import { ManageDeliveries } from '@/Features/Admin/ManageDeliveries/ManageDeliveries';
+import { ManageFinance } from '@/Features/Admin/ManageFinance/ManageFinance';
+import { SellerPortalPage } from '@/Features/seller/dashboard/SellerPortalPage';
+import { SellerInventory } from '@/Features/Shopkeeper/Inventory';
+import { SellerEarningsAndReviews } from '@/Features/Shopkeeper/EarningsAndReviews';
+import { DeliveryPortalPage } from '@/Features/Delivery/dashboard/DeliveryPortalPage';
 import {
   ShopkeeperDashboard,
   ShopCoupons,
@@ -67,6 +77,9 @@ const homeRoutes: RouteObject[] = [
   { path: '/wishlist', element: <WishlistPage /> },
   { path: '/checkout', element: <CheckoutPage /> },
   { path: '/orders', element: <OrdersPage /> },
+  { path: '/nearby-shops', element: <NearbyShopsPage /> },
+  { path: '/compare', element: <CompareProductsPage /> },
+  { path: '/support', element: <SupportCenter /> },
   { path: '/about', element: <AboutPage /> },
   { path: '/contact', element: <ContactPage /> },
   { path: '/become-seller', element: <BecomeSellerPage /> },
@@ -76,6 +89,13 @@ const homeRoutes: RouteObject[] = [
 const adminRoutes: RouteObject[] = [
   { index: true, element: <AdminPage /> },
   { path: 'dashboard', element: <AdminDashboard /> },
+  { path: 'portal', element: <AdminPortalPage /> },
+  { path: 'support', element: <AdminPortalPage /> },
+  { path: 'reports', element: <AdminPortalPage /> },
+  { path: 'shops', element: <ManageShopkeepers /> },
+  { path: 'deliveries', element: <ManageDeliveries /> },
+  { path: 'finance', element: <ManageFinance /> },
+  { path: 'returns', element: <ManageFinance /> },
   { path: 'commissions', element: <AdminCommissions /> },
   { path: 'country', element: <ManageCountry /> },
   { path: 'users', element: <ManageUsers /> },
@@ -92,10 +112,14 @@ const adminRoutes: RouteObject[] = [
 const shopkeeperRoutes: RouteObject[] = [
   { index: true, element: <Navigate to="/shopkeeper/dashboard" replace /> },
   { path: 'dashboard', element: <ShopkeeperDashboard /> },
+  { path: 'portal', element: <SellerPortalPage /> },
   { path: 'profile', element: <ShopProfile /> },
   { path: 'products', element: <ShopProducts /> },
+  { path: 'inventory', element: <SellerInventory /> },
   { path: 'orders', element: <ShopOrders /> },
   { path: 'customers', element: <ShopCustomers /> },
+  { path: 'earnings', element: <SellerEarningsAndReviews /> },
+  { path: 'reviews', element: <SellerEarningsAndReviews /> },
   { path: 'coupons', element: <ShopCoupons /> },
 ];
 
@@ -105,6 +129,7 @@ const userRoutes: RouteObject[] = [
   { path: 'dashboard', element: <UserDashboard /> },
   { path: 'orders', element: <OrdersPage /> },
   { path: 'payments', element: <UserPayments /> },
+  { path: 'support', element: <SupportCenter /> },
   { path: 'profile', element: <UserProfile /> },
   { path: 'settings', element: <UserSettings /> },
 ];
@@ -137,6 +162,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <Navigate to="/delivery/dashboard" replace /> },
               { path: 'dashboard', element: <DeliveryDashboard /> },
+              { path: 'portal', element: <DeliveryPortalPage /> },
             ],
           },
         ],

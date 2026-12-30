@@ -4,6 +4,7 @@ import {
   Bell,
   ChevronDown,
   Heart,
+  LogOut,
   MapPin,
   Menu,
   Package,
@@ -12,27 +13,29 @@ import {
   Store,
   User,
   X,
-  Zap,
   ArrowRight,
 } from "lucide-react";
 import { useAuth } from "@/Core/Context/useAuth";
 import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
-import { CATALOG_PRODUCTS } from "@/Core/Data/catalog.data";
 import { dashboardPathFor } from "@/Core/Utils/role.util";
 import {
   CartDrawer,
-  FORM_SCHEMAS,
   LocationModal,
   NotificationCenter,
-  useForm,
 } from "@/Shared";
 import "./HomeLayout.scss";
 
 export const HomeLayout: React.FC = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
+  const handleLogout = async () => {
+    setMobileMenuOpen(false);
+    await logout();
+    navigate('/login', { replace: true });
+  };
   const {
+    products,
     selectedHub,
     wishlist,
     cartSummary,
@@ -50,22 +53,19 @@ export const HomeLayout: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const newsletterForm = useForm({
-    initialValues: { email: "" },
-    schema: FORM_SCHEMAS.newsletter,
-  });
-
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return CATALOG_PRODUCTS.filter(
-      (p) =>
-        p.title.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.categoryName.toLowerCase().includes(q) ||
-        p.categorySectionName.toLowerCase().includes(q),
-    ).slice(0, 5);
-  }, [searchQuery]);
+    return products
+      .filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.brand.toLowerCase().includes(q) ||
+          p.categoryName.toLowerCase().includes(q) ||
+          p.categorySectionName.toLowerCase().includes(q),
+      )
+      .slice(0, 5);
+  }, [products, searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,53 +74,16 @@ export const HomeLayout: React.FC = () => {
     navigate(q ? `/shop?q=${encodeURIComponent(q)}` : "/shop");
   };
 
-  const handleNewsletter = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!newsletterForm.validateAll()) return;
-    showToast({
-      title: "Newsletter Subscribed",
-      body: `${newsletterForm.values.email} will receive VillageMart weekly deals & coupons!`,
-      variant: "success",
-    });
-    newsletterForm.resetForm();
-  };
-
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  const isPrivilegedRole =
+    isAuthenticated &&
+    (user?.role === "Admin" || user?.role === "Shopkeeper" || user?.role === "DeliveryPartner");
 
   return (
     <div className="eco-layout min-h-screen flex flex-col">
-      {/* Top Blinkit-Style Quick-Commerce Promo Strip */}
-      <div className="eco-layout__topbar text-white text-[11px] sm:text-xs py-1.5 px-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <p className="flex items-center gap-1.5 font-semibold truncate">
-            <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0" />
-            <span>
-              VillageMart Express in <strong>{selectedHub.etaMinutes} mins</strong> • FREE
-              delivery above <strong>₹149</strong> (₹20 below ₹149) • Code{" "}
-              <strong>VILLAGE20</strong>
-            </span>
-          </p>
-          <div className="hidden sm:flex items-center gap-4 text-lime-100 font-medium shrink-0">
-            <Link to="/become-seller" className="hover:text-white transition flex items-center gap-1">
-              <Store className="w-3.5 h-3.5" />
-              <span>Sell on VillageMart</span>
-            </Link>
-            <Link to="/orders" className="hover:text-white transition">
-              Track Order
-            </Link>
-            <Link to="/contact" className="hover:text-white transition">
-              24/7 Help
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Sticky Quick-Commerce Navbar */}
+      {/* Clean Blinkit-style Sticky Header */}
       <header className="eco-layout__header sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3 lg:gap-5">
-          {/* Logo + Delivery Location Selector */}
+          {/* Logo + Location Selector */}
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <Link
               to="/"
@@ -152,7 +115,7 @@ export const HomeLayout: React.FC = () => {
           </div>
 
           {/* Live Global Search Bar (Desktop) */}
-          <div className="hidden lg:block relative flex-1 max-w-md">
+          <div className="hidden lg:block relative flex-1 max-w-lg">
             <form onSubmit={handleSearchSubmit} className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -161,7 +124,7 @@ export const HomeLayout: React.FC = () => {
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder='Search "atta", "A2 milk", "apples", "juices"...'
+                placeholder='Search "milk", "apples", "snacks", "atta"...'
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/80 focus:bg-white focus:outline-none focus:border-lime-600 text-sm text-slate-900 placeholder:text-slate-400 transition"
               />
             </form>
@@ -177,11 +140,15 @@ export const HomeLayout: React.FC = () => {
                       to={`/product/${product.slug}`}
                       className="flex items-center gap-3 flex-1 min-w-0"
                     >
-                      <img
-                        src={product.img}
-                        alt={product.title}
-                        className="w-10 h-10 rounded-lg object-cover shrink-0"
-                      />
+                      {product.img ? (
+                        <img
+                          src={product.img}
+                          alt={product.title}
+                          className="w-10 h-10 rounded-lg object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-slate-100 shrink-0" />
+                      )}
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">
                           {product.title}
@@ -198,7 +165,7 @@ export const HomeLayout: React.FC = () => {
                         addToCart(product.id);
                         showToast({
                           title: "Added to Basket",
-                          body: `${product.title} added for ${product.etaMinutes}-min delivery`,
+                          body: `${product.title} added`,
                           variant: "success",
                         });
                       }}
@@ -212,55 +179,91 @@ export const HomeLayout: React.FC = () => {
             )}
           </div>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold">
-            <NavLink to="/" end className="eco-layout__navlink">
-              Home
-            </NavLink>
-            <NavLink to="/shop" className="eco-layout__navlink">
-              Shop
-            </NavLink>
-            <NavLink to="/orders" className="eco-layout__navlink">
-              Orders
-            </NavLink>
-            <NavLink to="/become-seller" className="eco-layout__navlink">
-              Sell
-            </NavLink>
-            <NavLink to="/contact" className="eco-layout__navlink">
-              Support
-            </NavLink>
-          </nav>
+          {/* Minimal Role-Aware Navigation */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {isPrivilegedRole && (
+              <Link
+                to={dashboardPathFor(user?.role)}
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
+              >
+                <span>{user?.role} Console</span>
+              </Link>
+            )}
 
-          {/* Right Action Icons */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-            <button
-              type="button"
-              onClick={() => setNotificationDrawerOpen(true)}
-              aria-label="Open notifications"
-              className="eco-layout__icon-btn relative p-1.5 cursor-pointer"
-            >
-              <Bell className="w-5 h-5" />
-              {unreadCount > 0 && (
-                <span className="eco-layout__count">{unreadCount}</span>
-              )}
-            </button>
+            {isAuthenticated && !isPrivilegedRole && (
+              <>
+                <Link
+                  to="/orders"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+                >
+                  <Package className="w-4 h-4" />
+                  <span>Orders</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setNotificationDrawerOpen(true)}
+                  aria-label="Open notifications"
+                  className="eco-layout__icon-btn relative p-1.5 cursor-pointer"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="eco-layout__count">{unreadCount}</span>
+                  )}
+                </button>
+              </>
+            )}
 
-            <Link
-              to="/wishlist"
-              aria-label="Wishlist"
-              className="eco-layout__icon-btn relative p-1.5"
-            >
-              <Heart className="w-5 h-5" />
-              {wishlist.length > 0 && (
-                <span className="eco-layout__count">{wishlist.length}</span>
-              )}
-            </Link>
+            {isAuthenticated && !isPrivilegedRole && (
+              <Link
+                to="/wishlist"
+                aria-label="Wishlist"
+                className="eco-layout__icon-btn relative p-1.5"
+              >
+                <Heart className="w-5 h-5" />
+                {wishlist.length > 0 && (
+                  <span className="eco-layout__count">{wishlist.length}</span>
+                )}
+              </Link>
+            )}
+
+            {authLoading ? (
+              <span className="hidden sm:inline-flex items-center px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-400">
+                …
+              </span>
+            ) : isAuthenticated ? (
+              <div className="hidden sm:inline-flex items-center gap-2">
+                <Link
+                  to={dashboardPathFor(user?.role)}
+                  aria-label="Account"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:border-lime-600 text-xs font-bold text-slate-700 hover:text-lime-700 transition"
+                >
+                  <User className="w-4 h-4" />
+                  <span>{user?.fullName?.split(" ")[0] || "Account"}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  aria-label="Logout"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                aria-label="Login"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-slate-800 hover:text-lime-700 transition"
+              >
+                <span>Login</span>
+              </Link>
+            )}
 
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
               aria-label="Open shopping basket"
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-lime-600 hover:bg-lime-700 text-white transition cursor-pointer shadow-xs"
+              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-lime-600 hover:bg-lime-700 text-white transition cursor-pointer shadow-xs"
             >
               <div className="relative">
                 <ShoppingBag className="w-4 h-4" />
@@ -276,19 +279,6 @@ export const HomeLayout: React.FC = () => {
                   : "My Cart"}
               </span>
             </button>
-
-            <Link
-              to={isAuthenticated ? dashboardPathFor(user?.role) : "/login"}
-              aria-label="Account"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:border-lime-600 text-xs font-bold text-slate-700 hover:text-lime-700 transition"
-            >
-              <User className="w-4 h-4" />
-              <span>
-                {isAuthenticated
-                  ? `${user?.fullName?.split(" ")[0] || "Account"} (${user?.role})`
-                  : "Login"}
-              </span>
-            </Link>
 
             <button
               type="button"
@@ -334,32 +324,48 @@ export const HomeLayout: React.FC = () => {
               Home
             </NavLink>
             <NavLink to="/shop" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink">
-              Shop All Categories
+              Browse Products
             </NavLink>
-            <NavLink to="/orders" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink flex items-center gap-2">
-              <Package className="w-4 h-4" />
-              <span>My Orders & Tracking</span>
+            <NavLink to="/nearby-shops" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink">
+              Nearby Shops
             </NavLink>
-            <NavLink to="/become-seller" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink flex items-center gap-2">
-              <Store className="w-4 h-4" />
-              <span>Sell on VillageMart (Shopkeeper)</span>
-            </NavLink>
-            <NavLink to="/wishlist" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink">
-              Wishlist ({wishlist.length})
-            </NavLink>
-            <NavLink to="/about" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink">
-              About Us
-            </NavLink>
-            <NavLink to="/contact" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink">
-              Contact Us
-            </NavLink>
-            <Link
-              to={isAuthenticated ? dashboardPathFor(user?.role) : "/login"}
-              onClick={() => setMobileMenuOpen(false)}
-              className="pt-2 border-t border-slate-100 font-bold text-lime-700"
-            >
-              {isAuthenticated ? `My ${user?.role} Dashboard` : "Sign In / Register"}
-            </Link>
+            {isAuthenticated ? (
+              <>
+                <NavLink to="/orders" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink flex items-center gap-2">
+                  <Package className="w-4 h-4" />
+                  <span>My Orders</span>
+                </NavLink>
+                <Link
+                  to={dashboardPathFor(user?.role)}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="font-bold text-lime-700 pt-2 border-t border-slate-100"
+                >
+                  {isPrivilegedRole ? `${user?.role} Console` : "My Account"}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="text-left font-bold text-red-600 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <NavLink to="/become-seller" onClick={() => setMobileMenuOpen(false)} className="eco-layout__navlink flex items-center gap-2">
+                  <Store className="w-4 h-4" />
+                  <span>Become a Seller</span>
+                </NavLink>
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="pt-2 border-t border-slate-100 font-bold text-lime-700"
+                >
+                  Login / Sign Up
+                </Link>
+              </>
+            )}
           </nav>
         )}
       </header>
@@ -394,153 +400,46 @@ export const HomeLayout: React.FC = () => {
         </div>
       )}
 
-      {/* Newsletter Banner */}
-      <section className="eco-layout__newsletter py-10 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="text-center lg:text-left text-white">
-            <h3 className="text-2xl font-bold tracking-tight">
-              Get VillageMart Flash Deals & Coupon Codes
-            </h3>
-            <p className="text-lime-100 text-sm mt-1">
-              Free delivery above ₹149 • 10-minute doorstep delivery from local trusted shops.
+      {/* Clean Minimal Footer */}
+      <footer className="bg-white border-t border-slate-100 text-slate-600 mt-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 md:grid-cols-3 gap-8 text-sm">
+          <div>
+            <h4 className="font-extrabold text-slate-900 mb-3">VillageMart</h4>
+            <ul className="space-y-2 text-slate-500 text-xs">
+              <li><Link to="/shop" className="hover:text-lime-700">Shop All</Link></li>
+              <li><Link to="/nearby-shops" className="hover:text-lime-700">Nearby Shops</Link></li>
+              <li><Link to="/about" className="hover:text-lime-700">About Us</Link></li>
+              <li><Link to="/contact" className="hover:text-lime-700">Contact & Help</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-extrabold text-slate-900 mb-3">Partners</h4>
+            <ul className="space-y-2 text-slate-500 text-xs">
+              <li><Link to="/become-seller" className="hover:text-lime-700">Sell on VillageMart</Link></li>
+              <li><Link to="/login" className="hover:text-lime-700">Partner Sign In</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-extrabold text-slate-900 mb-3">Payments & Support</h4>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Secure payments via Razorpay, UPI, Cards & Cash on Delivery.
             </p>
-          </div>
-
-          <form onSubmit={handleNewsletter} noValidate className="w-full max-w-md space-y-1.5">
-            <div className="flex rounded-full overflow-hidden shadow-md bg-white p-1">
-              <input
-                type="email"
-                name="email"
-                value={newsletterForm.values.email}
-                onChange={newsletterForm.handleChange}
-                onBlur={newsletterForm.handleBlur}
-                placeholder="Your email address..."
-                className="flex-grow px-5 py-2.5 text-sm text-slate-800 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-6 py-2.5 rounded-full transition cursor-pointer shrink-0"
-              >
-                Subscribe
-              </button>
-            </div>
-            {newsletterForm.errors.email && (
-              <p className="text-xs font-semibold text-amber-100 px-4">
-                {newsletterForm.errors.email}
-              </p>
-            )}
-          </form>
-        </div>
-      </section>
-
-      {/* Main Footer */}
-      <footer className="bg-white border-t border-slate-100 text-slate-600 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 border-b border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-full bg-lime-50 text-lime-600 flex items-center justify-center shrink-0">
-              📍
-            </div>
-            <div>
-              <p className="font-bold text-slate-800 text-sm">
-                {selectedHub.hubName} • {selectedHub.area}
-              </p>
-              <p className="text-xs text-slate-400">
-                10-Minute Hyperlocal Multi-Vendor Fulfillment
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-full bg-lime-50 text-lime-600 flex items-center justify-center shrink-0">
-              ✉️
-            </div>
-            <div>
-              <p className="font-bold text-slate-800 text-sm">support@villagemart.in</p>
-              <p className="text-xs text-slate-400">24/7 Orders & Partner Support</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-full bg-lime-50 text-lime-600 flex items-center justify-center shrink-0">
-              📞
-            </div>
-            <div>
-              <p className="font-bold text-slate-800 text-sm">+91 1800-202-1490</p>
-              <p className="text-xs text-slate-400">Free delivery above ₹149 • ₹20 below ₹149</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-sm">
-          <div>
-            <h4 className="font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">
-              VillageMart
-            </h4>
-            <ul className="space-y-2.5 text-slate-500">
-              <li><Link to="/shop" className="hover:text-lime-600 transition">Express Shop</Link></li>
-              <li><Link to="/about" className="hover:text-lime-600 transition">About Us</Link></li>
-              <li><Link to="/orders" className="hover:text-lime-600 transition">Live Order Tracking</Link></li>
-              <li><Link to="/contact" className="hover:text-lime-600 transition">Contact Us</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">
-              Partner Portals
-            </h4>
-            <ul className="space-y-2.5 text-slate-500">
-              <li><Link to="/become-seller" className="hover:text-lime-600 transition">Register Your Shop</Link></li>
-              <li><Link to="/shopkeeper/dashboard" className="hover:text-lime-600 transition">Shopkeeper Portal</Link></li>
-              <li><Link to="/delivery/dashboard" className="hover:text-lime-600 transition">Delivery Partner App</Link></li>
-              <li><Link to="/admin/dashboard" className="hover:text-lime-600 transition">Admin Console</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">
-              Customer Account
-            </h4>
-            <ul className="space-y-2.5 text-slate-500">
-              <li><Link to="/user/orders" className="hover:text-lime-600 transition">Order History</Link></li>
-              <li><Link to="/user/payments" className="hover:text-lime-600 transition">Payment History</Link></li>
-              <li><Link to="/user/profile" className="hover:text-lime-600 transition">Saved Addresses</Link></li>
-              <li><Link to="/user/settings" className="hover:text-lime-600 transition">Web & Mobile Alerts</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">
-              Popular Aisles
-            </h4>
-            <ul className="space-y-2.5 text-slate-500">
-              <li><Link to="/shop/fruits-vegetables" className="hover:text-lime-600 transition">Fruits & Vegetables</Link></li>
-              <li><Link to="/shop/dairy-bakery" className="hover:text-lime-600 transition">Dairy, Bread & Eggs</Link></li>
-              <li><Link to="/shop/juices-beverages" className="hover:text-lime-600 transition">Cold Drinks & Juices</Link></li>
-              <li><Link to="/shop/snacks-munchies" className="hover:text-lime-600 transition">Snacks & Munchies</Link></li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="border-t border-slate-100 py-5 px-4 sm:px-6 text-xs text-slate-400">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-            <p>© {new Date().getFullYear()} VillageMart Quick Commerce Pvt. Ltd. All Rights Reserved.</p>
-            <div className="flex items-center gap-2 font-bold text-slate-500">
+            <div className="flex flex-wrap gap-1.5 mt-3 text-[11px] font-bold text-slate-500">
               <span className="px-2 py-1 rounded bg-sky-50 text-sky-700">Razorpay</span>
               <span className="px-2 py-1 rounded bg-slate-100">UPI</span>
-              <span className="px-2 py-1 rounded bg-slate-100">Cards</span>
               <span className="px-2 py-1 rounded bg-slate-100">COD</span>
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={scrollToTop}
-          aria-label="Scroll to top"
-          className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-30 w-10 h-10 rounded-full bg-slate-900 hover:bg-lime-600 text-white shadow-lg flex items-center justify-center transition cursor-pointer"
-        >
-          ↑
-        </button>
+        <div className="border-t border-slate-100 py-4 px-4 sm:px-6 text-xs text-slate-400">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p>© {new Date().getFullYear()} VillageMart. All rights reserved.</p>
+            <p>Hyperlocal multi-vendor marketplace</p>
+          </div>
+        </div>
       </footer>
 
       <CartDrawer />

@@ -62,7 +62,7 @@ export const authService = {
   },
 
   async me(): Promise<AuthUser> {
-    const response = await http.get<ApiResponse<AuthUser>>(`${AUTH}/me`);
+    const response = await http.get<ApiResponse<AuthUser>>(`${AUTH}/profile`);
     return response.data.data;
   },
 

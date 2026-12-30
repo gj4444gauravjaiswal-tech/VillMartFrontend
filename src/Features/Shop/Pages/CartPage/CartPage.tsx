@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ShoppingBag, Tag, Trash2, Zap } from "lucide-react";
-import { COUPON_CODES } from "@/Core/Data/catalog.data";
 import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
 import { Button, EmptyState, QuantityStepper } from "@/Shared";
@@ -10,6 +9,9 @@ import "./CartPage.scss";
 export const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    coupons,
+    freeDeliveryThreshold,
+    deliveryFeeRate,
     cartSummary,
     selectedHub,
     appliedCoupon,
@@ -132,8 +134,8 @@ export const CartPage: React.FC = () => {
 
               <div className="rounded-2xl bg-lime-50 border border-lime-200 p-3 text-xs font-bold text-lime-900">
                 {cartSummary.amountForFreeDelivery > 0
-                  ? `Add ₹${cartSummary.amountForFreeDelivery.toFixed(0)} more to get FREE delivery (above ₹149).`
-                  : "FREE Delivery unlocked! You saved ₹20."}
+                  ? `Add ₹${cartSummary.amountForFreeDelivery.toFixed(0)} more to get FREE delivery (above ₹${freeDeliveryThreshold}).`
+                  : `FREE Delivery unlocked! You saved ₹${deliveryFeeRate}.`}
               </div>
 
               <div className="space-y-2">
@@ -169,7 +171,7 @@ export const CartPage: React.FC = () => {
                       </Button>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      {COUPON_CODES.map((c) => (
+                      {coupons.map((c) => (
                         <button
                           key={c.code}
                           type="button"

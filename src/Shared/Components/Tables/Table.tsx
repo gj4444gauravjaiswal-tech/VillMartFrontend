@@ -26,11 +26,12 @@ export function DataTable<T>({
   emptyText = 'Nothing to show yet.',
   pageSize = 8,
 }: DataTableProps<T>) {
+  const safeRows = Array.isArray(rows) ? rows : [];
   const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(safeRows.length / pageSize));
   const current = Math.min(page, totalPages);
   const start = (current - 1) * pageSize;
-  const visible = rows.slice(start, start + pageSize);
+  const visible = safeRows.slice(start, start + pageSize);
 
   return (
     <div className="eco-table">
@@ -71,10 +72,10 @@ export function DataTable<T>({
         </tbody>
       </table>
 
-      {!loading && rows.length > pageSize && (
+      {!loading && safeRows.length > pageSize && (
         <div className="eco-table__pager">
           <span>
-            {start + 1}–{Math.min(start + pageSize, rows.length)} of {rows.length}
+            {start + 1}–{Math.min(start + pageSize, safeRows.length)} of {safeRows.length}
           </span>
           <div>
             <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)}>

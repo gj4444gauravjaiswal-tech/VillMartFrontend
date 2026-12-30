@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CATALOG_PRODUCTS,
-  COUPON_CODES,
+  DEFAULT_DELIVERY_HUB,
   DELIVERY_FEE,
-  DELIVERY_HUBS,
   FREE_DELIVERY_THRESHOLD,
   HANDLING_FEE,
+  pickCategoryBg,
+  toSlug,
   type CouponCode,
   type DeliveryHub,
+  type Product,
+  type StoreCategory,
 } from '@/Core/Data/catalog.data';
+import { villageMartApi, type ApiProductDto, type CategoryDto, type CouponDto } from '@/Core/Services/villagemart.service';
+import { portalService } from '@/services/portal.service';
 import {
   StoreContext,
   type CartItem,
@@ -30,20 +34,6 @@ const STORAGE_KEYS = {
   coupon: 'villagemart_coupon_v1',
 };
 
-const DEFAULT_ADDRESSES: SavedAddress[] = [
-  {
-    id: 'addr-1',
-    label: 'Home',
-    recipientName: 'Gaurav Jaiswal',
-    phone: '+91 9876543210',
-    street: '42 Gomti Nagar Enclave, Near Eldeco',
-    landmark: 'Opposite VillageMart Pod',
-    city: 'Lucknow',
-    pincode: '226010',
-    isDefault: true,
-  },
-];
-
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -53,19 +43,100 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+function mapApiProduct(dto: ApiProductDto): Product {
+  let highlights: string[] = [];
+  if (dto.highlightsJson) {
+    try {
+      const parsed = JSON.parse(dto.highlightsJson);
+      if (Array.isArray(parsed)) highlights = parsed.map(String);
+    } catch {
+      highlights = dto.highlightsJson.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  const unit = dto.unit || '1 pack';
+  return {
+    id: dto.numericId,
+    publicId: dto.id,
+    slug: dto.slug || `prod-${dto.numericId}`,
+    brand: dto.brand || dto.shopName || 'VillageMart',
+    shopkeeperId: dto.shopkeeperId ?? null,
+    shopName: dto.shopName || undefined,
+    title: dto.productTitle || dto.productName,
+    categorySlug: toSlug(dto.categoryName, 'general'),
+    categoryName: dto.categoryName || 'General',
+    categorySectionSlug: toSlug(dto.catSectionName || dto.catSectionTitle, 'featured'),
+    categorySectionName: dto.catSectionName || dto.catSectionTitle || 'Featured',
+    unit,
+    price: Number(dto.price ?? 0),
+    oldPrice: dto.oldPrice != null ? Number(dto.oldPrice) : null,
+    discountPercent: dto.discountPercent != null ? Number(dto.discountPercent) : null,
+    rating: Number(dto.rating || 4.8),
+    reviewCount: Number(dto.reviewCount || 0),
+    etaMinutes: Number(dto.etaMinutes || 10),
+    inStock: (dto.stockQuantity ?? 0) > 0,
+    isBestSeller: Boolean(dto.isBestSeller),
+    isTrending: Boolean(dto.isTrending),
+    isOrganic: Boolean(dto.isOrganic),
+    img: dto.productImage || '',
+    description: dto.productDesc || dto.productName || '',
+    highlights: highlights.length > 0 ? highlights : [`Delivery in ${dto.etaMinutes || 10} mins`],
+    variants: [
+      {
+        id: `${dto.numericId}-default`,
+        label: unit,
+        price: Number(dto.price ?? 0),
+        oldPrice: dto.oldPrice != null ? Number(dto.oldPrice) : undefined,
+      },
+    ],
+  };
+}
+
+function mapApiCategory(dto: CategoryDto, index: number): StoreCategory {
+  return {
+    id: dto.id,
+    slug: toSlug(dto.categoryName, `cat-${index}`),
+    name: dto.categoryName,
+    shortName: dto.categoryName.length > 14 ? dto.categoryName.slice(0, 14) : dto.categoryName,
+    bgClass: pickCategoryBg(index),
+    img: dto.categoryImage || '',
+    subcategories: [],
+    sections: [],
+  };
+}
+
+function mapApiCoupon(dto: CouponDto): CouponCode {
+  return {
+    code: dto.code,
+    title: dto.title,
+    description: dto.description || '',
+    discountType: dto.discountType === 'Flat' ? 'flat' : 'percent',
+    value: Number(dto.discountValue ?? 0),
+    minOrder: Number(dto.minOrderAmount ?? 0),
+    maxDiscount: dto.maxDiscountAmount != null ? Number(dto.maxDiscountAmount) : undefined,
+  };
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Live API-backed catalog state (no static mock products/categories/coupons)
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
+  const [coupons, setCoupons] = useState<CouponCode[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(FREE_DELIVERY_THRESHOLD);
+  const [deliveryFeeRate, setDeliveryFeeRate] = useState(DELIVERY_FEE);
+  const [handlingFeeRate, setHandlingFeeRate] = useState(HANDLING_FEE);
+
   const [cart, setCart] = useState<CartItem[]>(() => readJson(STORAGE_KEYS.cart, []));
-  const [wishlist, setWishlist] = useState<number[]>(() =>
-    readJson(STORAGE_KEYS.wishlist, [1, 3]),
-  );
+  const [wishlist, setWishlist] = useState<number[]>(() => readJson(STORAGE_KEYS.wishlist, []));
   const [addresses, setAddresses] = useState<SavedAddress[]>(() =>
-    readJson(STORAGE_KEYS.addresses, DEFAULT_ADDRESSES),
+    readJson(STORAGE_KEYS.addresses, []),
   );
   const [selectedAddressId, setSelectedAddressId] = useState<string>(() =>
-    readJson(STORAGE_KEYS.selectedAddressId, DEFAULT_ADDRESSES[0].id),
+    readJson(STORAGE_KEYS.selectedAddressId, ''),
   );
   const [selectedHub, setSelectedHub] = useState<DeliveryHub>(() =>
-    readJson(STORAGE_KEYS.hub, DELIVERY_HUBS[0]),
+    readJson(STORAGE_KEYS.hub, DEFAULT_DELIVERY_HUB),
   );
   const [appliedCoupon, setAppliedCoupon] = useState<CouponCode | null>(() =>
     readJson(STORAGE_KEYS.coupon, null),
@@ -79,6 +150,66 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [isCartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [isLocationModalOpen, setLocationModalOpen] = useState(false);
+
+  const refreshCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const [prodRes, catRes, coupRes, cfgRes] = await Promise.allSettled([
+        villageMartApi.getProducts({ pageNumber: 1, pageSize: 100 }),
+        villageMartApi.getCategories(),
+        villageMartApi.getCoupons({ pageNumber: 1, pageSize: 50 }),
+        portalService.getPlatformConfig(),
+      ]);
+
+      if (prodRes.status === 'fulfilled') {
+        const list = Array.isArray(prodRes.value?.data) ? prodRes.value.data : [];
+        setProducts(list.map(mapApiProduct));
+      } else {
+        setProducts([]);
+      }
+
+      if (catRes.status === 'fulfilled') {
+        const list = Array.isArray(catRes.value) ? catRes.value : [];
+        setCategories(list.map((c, idx) => mapApiCategory(c, idx)));
+      } else {
+        setCategories([]);
+      }
+
+      if (coupRes.status === 'fulfilled') {
+        const list = Array.isArray(coupRes.value?.data) ? coupRes.value.data : [];
+        setCoupons(list.filter((c) => c.isActive).map(mapApiCoupon));
+      } else {
+        setCoupons([]);
+      }
+
+      if (cfgRes.status === 'fulfilled' && cfgRes.value?.data?.data) {
+        const cfg = cfgRes.value.data.data;
+        if (typeof cfg.freeDeliveryThreshold === 'number') {
+          setFreeDeliveryThreshold(cfg.freeDeliveryThreshold);
+        }
+        if (typeof cfg.defaultDeliveryFee === 'number') {
+          setDeliveryFeeRate(cfg.defaultDeliveryFee);
+        }
+        if (typeof cfg.handlingFee === 'number') {
+          setHandlingFeeRate(cfg.handlingFee);
+        }
+      }
+
+      if (prodRes.status === 'rejected' && catRes.status === 'rejected') {
+        setCatalogError('Unable to reach backend catalog API. Please verify API server is running.');
+      }
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void refreshCatalog();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [refreshCatalog]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
@@ -112,14 +243,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem(STORAGE_KEYS.payments, JSON.stringify(payments));
   }, [payments]);
 
-  const resolveVariant = useCallback((productId: number, variantId?: string) => {
-    const product = CATALOG_PRODUCTS.find((p) => p.id === productId);
-    if (!product) return null;
-    const variant =
-      (variantId ? product.variants.find((v) => v.id === variantId) : undefined) ??
-      product.variants[0];
-    return { product, variant };
-  }, []);
+  const resolveVariant = useCallback(
+    (productId: number, variantId?: string) => {
+      const product = products.find((p) => p.id === productId);
+      if (!product) return null;
+      const variant =
+        (variantId ? product.variants.find((v) => v.id === variantId) : undefined) ??
+        product.variants[0];
+      return { product, variant };
+    },
+    [products],
+  );
 
   const getCartQuantity = useCallback(
     (productId: number, variantId?: string) => {
@@ -234,23 +368,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const selectHub = useCallback((hubId: string) => {
-    const found = DELIVERY_HUBS.find((h) => h.id === hubId);
-    if (found) setSelectedHub(found);
+    if (hubId === DEFAULT_DELIVERY_HUB.id) {
+      setSelectedHub(DEFAULT_DELIVERY_HUB);
+    }
   }, []);
 
   const selectHubByPincode = useCallback((pincode: string, areaLabel?: string) => {
-    const existing = DELIVERY_HUBS.find((h) => h.pincode === pincode);
-    if (existing) {
-      setSelectedHub(existing);
-      return existing;
-    }
     const customHub: DeliveryHub = {
       id: `hub-${pincode}`,
-      area: areaLabel || `Delivery Zone ${pincode}`,
-      city: 'Express Zone',
+      area: areaLabel || `PIN ${pincode}`,
+      city: '',
       pincode,
       etaMinutes: 10,
-      hubName: `VillageMart Rapid Pod (${pincode})`,
+      hubName: `VillageMart Zone (${pincode})`,
     };
     setSelectedHub(customHub);
     return customHub;
@@ -283,8 +413,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (id: string) => {
       setAddresses((prev) => {
         const next = prev.filter((a) => a.id !== id);
-        if (selectedAddressId === id && next[0]) {
-          setSelectedAddressId(next[0].id);
+        if (selectedAddressId === id) {
+          setSelectedAddressId(next[0]?.id ?? '');
         }
         return next;
       });
@@ -295,7 +425,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cartSummary = useMemo(() => {
     const detailedItems = cart
       .map((cartItem) => {
-        const product = CATALOG_PRODUCTS.find((p) => p.id === cartItem.productId);
+        const product = products.find((p) => p.id === cartItem.productId);
         if (!product) return null;
         const variant =
           product.variants.find((v) => v.id === cartItem.variantId) ?? product.variants[0];
@@ -327,17 +457,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       discount = Number(Math.min(discount, subtotal).toFixed(2));
     }
 
-    // Free delivery strictly above ₹149; otherwise ₹20 delivery charge applies
     const deliveryFee =
-      itemCount === 0 || subtotal > FREE_DELIVERY_THRESHOLD ? 0 : DELIVERY_FEE;
-    const handlingFee = itemCount === 0 ? 0 : HANDLING_FEE;
+      itemCount === 0 || subtotal > freeDeliveryThreshold ? 0 : deliveryFeeRate;
+    const handlingFee = itemCount === 0 ? 0 : handlingFeeRate;
     const total = Number(
       Math.max(0, subtotal - discount + deliveryFee + handlingFee).toFixed(2),
     );
 
-    const targetForFree = FREE_DELIVERY_THRESHOLD + 1; // ₹150 is strictly above ₹149
+    const targetForFree = freeDeliveryThreshold + 1;
     const amountForFreeDelivery =
-      subtotal > FREE_DELIVERY_THRESHOLD
+      subtotal > freeDeliveryThreshold
         ? 0
         : Number(Math.max(1, targetForFree - subtotal).toFixed(2));
     const freeDeliveryProgress = Math.min(
@@ -356,7 +485,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       freeDeliveryProgress,
       detailedItems,
     };
-  }, [appliedCoupon, cart]);
+  }, [appliedCoupon, cart, deliveryFeeRate, freeDeliveryThreshold, handlingFeeRate, products]);
 
   const applyCoupon = useCallback(
     (rawCode: string) => {
@@ -364,9 +493,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!normalized) {
         return { ok: false, message: 'Enter a promo code to apply.' };
       }
-      const found = COUPON_CODES.find((c) => c.code === normalized);
+      const found = coupons.find((c) => c.code.toUpperCase() === normalized);
       if (!found) {
-        return { ok: false, message: `Promo code "${normalized}" is invalid.` };
+        return { ok: false, message: `Promo code "${normalized}" is invalid or inactive.` };
       }
       if (cartSummary.subtotal < found.minOrder) {
         return {
@@ -377,7 +506,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setAppliedCoupon(found);
       return { ok: true, message: `${found.code} applied! ${found.title}` };
     },
-    [cartSummary.subtotal],
+    [cartSummary.subtotal, coupons],
   );
 
   const removeCoupon = useCallback(() => {
@@ -395,14 +524,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       backendOrderId?: number;
       orderNumber?: string;
     }): OrderRecord => {
-      const riders = [
-        { name: 'Arjun Verma', phone: '+91 98110 22345' },
-        { name: 'Rohit Sharma', phone: '+91 98220 55412' },
-        { name: 'Vikram Patel', phone: '+91 98450 88901' },
-      ];
-      const rider = riders[orders.length % riders.length];
-      const orderId =
-        params.orderNumber || `VM-${Math.floor(100000 + Math.random() * 900000)}`;
+      const orderId = params.orderNumber || `VM-${Date.now()}`;
       const paymentStatus =
         params.paymentStatus ?? (params.paymentMethod === 'cod' ? 'Pending' : 'Paid');
 
@@ -433,8 +555,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         handlingFee: cartSummary.handlingFee,
         total: cartSummary.total,
         couponCode: appliedCoupon?.code,
-        riderName: rider.name,
-        riderPhone: rider.phone,
+        riderName: 'Pending assignment',
+        riderPhone: '',
       };
 
       const paymentEntry: PaymentRecord = {
@@ -454,7 +576,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearCart();
       return record;
     },
-    [appliedCoupon?.code, cartSummary, clearCart, orders.length, selectedHub.etaMinutes],
+    [appliedCoupon?.code, cartSummary, clearCart, selectedHub.etaMinutes],
   );
 
   const advanceOrderStatus = useCallback(
@@ -491,7 +613,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const reorder = useCallback(
     (order: OrderRecord) => {
       order.items.forEach((item) => {
-        const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
+        const product = products.find((p) => p.id === item.productId);
         const variant =
           product?.variants.find((v) => v.label === item.variantLabel) ??
           product?.variants[0];
@@ -503,11 +625,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       setCartDrawerOpen(true);
     },
-    [addToCart],
+    [addToCart, products],
   );
 
   const value = useMemo<StoreContextValue>(
     () => ({
+      products,
+      categories,
+      coupons,
+      catalogLoading,
+      catalogError,
+      freeDeliveryThreshold,
+      deliveryFeeRate,
+      handlingFeeRate,
+      refreshCatalog,
       cart,
       wishlist,
       addresses,
@@ -550,9 +681,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addresses,
       cart,
       cartSummary,
+      catalogError,
+      catalogLoading,
+      categories,
       clearCart,
+      coupons,
       decrementCartItem,
+      deliveryFeeRate,
+      freeDeliveryThreshold,
       getCartQuantity,
+      handlingFeeRate,
       incrementCartItem,
       isCartDrawerOpen,
       isInWishlist,
@@ -560,6 +698,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       orders,
       payments,
       placeOrder,
+      products,
+      refreshCatalog,
       removeAddress,
       removeCoupon,
       removeFromCart,
