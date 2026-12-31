@@ -10,17 +10,23 @@ export interface PagedResult<T> {
 }
 
 export interface AdminDashboardSummary {
-  totalCustomers: number;
-  totalSellers: number;
-  totalShops: number;
-  totalDeliveryPartners: number;
-  totalProducts: number;
-  totalOrders: number;
-  pendingOrders: number;
-  pendingApprovals: number;
-  openTickets: number;
-  totalRevenue: number;
-  totalCommissions: number;
+  totalCustomers?: number;
+  totalUsers?: number;
+  totalSellers?: number;
+  totalShopkeepers?: number;
+  totalShops?: number;
+  totalDeliveryPartners?: number;
+  totalProducts?: number;
+  totalOrders?: number;
+  pendingOrders?: number;
+  activeOrders?: number;
+  pendingApprovals?: number;
+  pendingShopkeepers?: number;
+  openTickets?: number;
+  totalRevenue?: number;
+  grossRevenue?: number;
+  totalCommissions?: number;
+  totalAdminCommission?: number;
 }
 
 export interface AdminShopRow {
@@ -303,6 +309,49 @@ export function unwrapItems<T>(input: unknown): T[] {
     break;
   }
   return [];
+}
+
+export function unwrapResponseData(input: unknown): unknown {
+  let current = input;
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (!current || typeof current !== 'object' || !('data' in current)) return current;
+    const next = (current as Record<string, unknown>).data;
+    if (next === current) return current;
+    current = next;
+  }
+  return current;
+}
+
+export function unwrapPage<T>(input: unknown): { items: T[]; totalRecords: number } {
+  let current = input;
+  let reportedTotal: number | undefined;
+
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (Array.isArray(current)) {
+      return { items: current as T[], totalRecords: reportedTotal ?? current.length };
+    }
+    if (!current || typeof current !== 'object') break;
+
+    const record = current as Record<string, unknown>;
+    const parsedTotal = Number(record.totalRecords);
+    if (Number.isFinite(parsedTotal) && parsedTotal >= 0) reportedTotal = parsedTotal;
+    if (Array.isArray(record.items)) {
+      return {
+        items: record.items as T[],
+        totalRecords: reportedTotal ?? record.items.length,
+      };
+    }
+    if (Array.isArray(record.data)) {
+      return {
+        items: record.data as T[],
+        totalRecords: reportedTotal ?? record.data.length,
+      };
+    }
+    if (!('data' in record) || record.data === current) break;
+    current = record.data;
+  }
+
+  return { items: [], totalRecords: reportedTotal ?? 0 };
 }
 
 export const portalService = {

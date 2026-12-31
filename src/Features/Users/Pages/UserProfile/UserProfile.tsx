@@ -66,7 +66,16 @@ const AddressForm: React.FC<{ address: SavedAddress | null; onDone: () => void }
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormSelect {...field('label')} label="Label" requiredMark options={['Home', 'Work', 'Other'].map((v) => ({ label: v, value: v }))} />
+        <FormSelect
+          name="label"
+          label="Label"
+          requiredMark
+          value={form.values.label}
+          onChange={(value) => form.setFieldValue('label', value)}
+          onBlur={() => form.handleFieldBlur('label')}
+          error={form.errors.label}
+          options={['Home', 'Work', 'Other'].map((v) => ({ label: v, value: v }))}
+        />
         <FormInput {...field('recipientName')} label="Recipient name" requiredMark />
         <FormInput {...field('phone')} type="tel" label="Phone" requiredMark placeholder="+91 9876543210" />
         <FormInput {...field('pincode')} label="PIN code" requiredMark />

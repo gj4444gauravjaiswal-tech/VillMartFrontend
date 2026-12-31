@@ -12,6 +12,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
+import { getErrorMessage } from '@/Core/Utils/error.util';
 import {
   Alert,
   Badge,
@@ -32,9 +33,58 @@ import {
   type SellerOrderRow,
   type SettlementRow,
   type SupportTicketRow,
+  unwrapItems,
+  unwrapPage,
+  unwrapResponseData,
 } from '@/services/portal.service';
+import { DropdownSelect } from '@/Shared/Components/Forms';
+import { AdminBarChart, AdminDonutChart, type AdminChartItem } from '@/Features/Admin/AdminCharts';
 
 type AdminTab = 'overview' | 'shops' | 'orders' | 'settlements' | 'tickets' | 'reports';
+
+const readMetric = (record: Record<string, unknown>, ...keys: string[]): number | undefined => {
+  for (const key of keys) {
+    const value = record[key];
+    if (value !== null && value !== undefined && value !== '') {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+};
+
+const normalizeDashboardSummary = (input: unknown): AdminDashboardSummary | null => {
+  const payload = unwrapResponseData(input);
+  if (!payload || typeof payload !== 'object') return null;
+  const values = payload as Record<string, unknown>;
+  return {
+    totalCustomers: readMetric(values, 'totalCustomers', 'totalUsers'),
+    totalSellers: readMetric(values, 'totalSellers', 'totalShopkeepers'),
+    totalShopkeepers: readMetric(values, 'totalShopkeepers', 'totalShops', 'totalSellers'),
+    totalShops: readMetric(values, 'totalShops', 'totalShopkeepers'),
+    totalDeliveryPartners: readMetric(values, 'totalDeliveryPartners'),
+    totalProducts: readMetric(values, 'totalProducts'),
+    totalOrders: readMetric(values, 'totalOrders'),
+    pendingOrders: readMetric(values, 'pendingOrders'),
+    activeOrders: readMetric(values, 'activeOrders'),
+    pendingApprovals: readMetric(values, 'pendingApprovals', 'pendingShopkeepers'),
+    openTickets: readMetric(values, 'openTickets'),
+    totalRevenue: readMetric(values, 'totalRevenue', 'grossRevenue'),
+    totalCommissions: readMetric(values, 'totalCommissions', 'totalAdminCommission'),
+  };
+};
+
+const groupCounts = <T,>(items: T[], getLabel: (item: T) => string): AdminChartItem[] => {
+  const counts = new Map<string, number>();
+  items.forEach((item) => {
+    const label = getLabel(item).trim() || 'Unknown';
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  });
+  return [...counts].map(([label, value]) => ({ label, value }));
+};
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 
 export function AdminPortalPage() {
   const [tab, setTab] = useState<AdminTab>('overview');
@@ -45,6 +95,7 @@ export function AdminPortalPage() {
   const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
   // Modals
@@ -59,7 +110,7 @@ export function AdminPortalPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [sumRes, shopRes, ordRes, setRes, tktRes, repRes] = await Promise.all([
+      const [sumRes, shopRes, ordRes, setRes, tktRes, repRes] = await Promise.allSettled([
         portalService.getAdminDashboard(),
         portalService.getAdminShops(),
         portalService.getAdminOrders(),
@@ -67,14 +118,32 @@ export function AdminPortalPage() {
         portalService.getAdminTickets(),
         portalService.getSalesReport(),
       ]);
-      setSummary(sumRes.data?.data ?? null);
-      setShops(shopRes.data?.data?.items ?? []);
-      setOrders(ordRes.data?.data?.items ?? []);
-      setSettlements(setRes.data?.data?.items ?? []);
-      setTickets(tktRes.data?.data?.items ?? []);
-      setReports(repRes.data?.data ?? []);
-    } catch {
-      setAlert({ type: 'error', message: 'Failed to load some Admin Portal data. Ensure API is running and you are signed in as Admin.' });
+      const failures: string[] = [];
+
+      if (sumRes.status === 'fulfilled') {
+        const nextSummary = normalizeDashboardSummary(sumRes.value.data);
+        setSummary(nextSummary);
+        if (!nextSummary) failures.push('dashboard metrics');
+      } else failures.push('dashboard metrics');
+
+      if (shopRes.status === 'fulfilled') setShops(unwrapPage<AdminShopRow>(shopRes.value.data).items);
+      else failures.push('shops');
+      if (ordRes.status === 'fulfilled') setOrders(unwrapPage<SellerOrderRow>(ordRes.value.data).items);
+      else failures.push('orders');
+      if (setRes.status === 'fulfilled') setSettlements(unwrapPage<SettlementRow>(setRes.value.data).items);
+      else failures.push('settlements');
+      if (tktRes.status === 'fulfilled') setTickets(unwrapPage<SupportTicketRow>(tktRes.value.data).items);
+      else failures.push('support tickets');
+      if (repRes.status === 'fulfilled') setReports(unwrapItems<ReportRow>(repRes.value.data));
+      else failures.push('sales reports');
+
+      setLoadError(
+        failures.length
+          ? `Could not load ${failures.join(', ')}. Check the Admin API response and try refreshing.`
+          : '',
+      );
+    } catch (error) {
+      setLoadError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -141,7 +210,7 @@ export function AdminPortalPage() {
   const shopCols: DataTableColumn<AdminShopRow>[] = [
     { key: 'shopName', header: 'Shop', sortable: true, sortAccessor: (r) => r.shopName, render: (r) => <div><p className="font-semibold text-slate-900">{r.shopName}</p><p className="text-xs text-slate-500">{r.ownerName}</p></div> },
     { key: 'contact', header: 'Contact', render: (r) => <div className="text-xs"><p>{r.email || '—'}</p><p className="text-slate-500">{r.phone || '—'}</p></div> },
-    { key: 'delivery', header: 'Delivery Mode', sortable: true, sortAccessor: (r) => r.deliveryMode, render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="indigo" /> },
+    { key: 'delivery', header: 'Delivery Mode', sortable: true, sortAccessor: (r) => r.deliveryMode, render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="green" /> },
     { key: 'radius', header: 'Radius', sortable: true, sortAccessor: (r) => r.deliveryRadiusKm, render: (r) => `${r.deliveryRadiusKm} km` },
     { key: 'status', header: 'Status', sortable: true, sortAccessor: (r) => r.isApproved ? 1 : 0, render: (r) => <Badge label={r.isApproved ? 'Approved' : 'Pending'} /> },
     {
@@ -166,7 +235,7 @@ export function AdminPortalPage() {
     { key: 'num', header: 'Sub-Order #', sortable: true, sortAccessor: (r) => r.sellerOrderNumber, render: (r) => <span className="font-semibold text-slate-900">{r.sellerOrderNumber}</span> },
     { key: 'parent', header: 'Parent #', sortable: true, sortAccessor: (r) => r.parentOrderId, render: (r) => `#${r.parentOrderId}` },
     { key: 'shop', header: 'Shop', sortable: true, sortAccessor: (r) => r.shopName, render: (r) => r.shopName },
-    { key: 'mode', header: 'Fulfilment', render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="indigo" /> },
+    { key: 'mode', header: 'Fulfilment', render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="green" /> },
     { key: 'amount', header: 'Amount', sortable: true, sortAccessor: (r) => r.totalAmount, render: (r) => `₹${Number(r.totalAmount).toFixed(2)}` },
     { key: 'status', header: 'Status', sortable: true, sortAccessor: (r) => r.orderStatus, render: (r) => <Badge label={r.orderStatus} /> },
     { key: 'date', header: 'Created', sortable: true, sortAccessor: (r) => r.createdAt, render: (r) => new Date(r.createdAt).toLocaleDateString() },
@@ -214,18 +283,25 @@ export function AdminPortalPage() {
     { id: 'reports', label: 'Sales Reports', icon: <BarChart3 className="h-4 w-4" /> },
   ];
 
+  const chartReports = [...reports]
+    .sort((a, b) => Number(b.grossSales) - Number(a.grossSales))
+    .slice(0, 6)
+    .map((report) => ({ label: report.label, value: Number(report.grossSales) || 0 }));
+  const orderStatusCounts = groupCounts(orders, (order) => order.orderStatus || 'Unknown');
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-3xl border border-emerald-100 bg-gradient-to-r from-lime-50 via-white to-emerald-50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">VillMart Admin Console</h1>
+          <h1 className="text-2xl font-extrabold text-lime-950">VillMart Admin Console</h1>
           <p className="text-sm text-slate-500">Unified control for shops, sub-orders, delivery, settlements, and support.</p>
         </div>
-        <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={loading} onClick={loadAll}>
+        <Button variant="success" icon={<RefreshCw className="h-4 w-4" />} loading={loading} onClick={loadAll}>
           Refresh Data
         </Button>
       </div>
 
+      {loadError && <Alert type="error" message={loadError} onClose={() => setLoadError('')} />}
       {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
@@ -236,8 +312,8 @@ export function AdminPortalPage() {
             onClick={() => setTab(t.id)}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
               tab === t.id
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100'
+                ? 'bg-lime-700 text-white shadow-sm hover:bg-lime-800'
+                : 'border border-slate-200 bg-white text-slate-600 hover:border-lime-300 hover:bg-lime-50 hover:text-lime-800'
             }`}
           >
             {t.icon}
@@ -247,16 +323,51 @@ export function AdminPortalPage() {
       </div>
 
       {tab === 'overview' && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Customers" value={summary?.totalCustomers ?? 0} icon={<Users className="h-5 w-5" />} accent="indigo" />
-          <StatCard label="Active Shops" value={summary?.totalShops ?? 0} hint={`${summary?.pendingApprovals ?? 0} pending KYC`} icon={<Store className="h-5 w-5" />} accent="emerald" />
-          <StatCard label="Delivery Partners" value={summary?.totalDeliveryPartners ?? 0} icon={<Truck className="h-5 w-5" />} accent="amber" />
-          <StatCard label="Total Orders" value={summary?.totalOrders ?? 0} hint={`${summary?.pendingOrders ?? 0} pending`} icon={<ShoppingBag className="h-5 w-5" />} accent="indigo" />
-          <StatCard label="Total Revenue" value={`₹${Number(summary?.totalRevenue ?? 0).toFixed(2)}`} accent="emerald" />
-          <StatCard label="Platform Commissions" value={`₹${Number(summary?.totalCommissions ?? 0).toFixed(2)}`} accent="indigo" />
-          <StatCard label="Catalog Products" value={summary?.totalProducts ?? 0} accent="slate" />
-          <StatCard label="Open Support Tickets" value={summary?.openTickets ?? 0} accent="rose" />
-        </div>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Customers" value={summary?.totalCustomers ?? '—'} icon={<Users className="h-5 w-5" />} accent="emerald" />
+            <StatCard
+              label="Shopkeepers"
+              value={summary?.totalShopkeepers ?? summary?.totalShops ?? summary?.totalSellers ?? '—'}
+              hint={summary?.pendingApprovals === undefined ? undefined : `${summary.pendingApprovals} pending approval`}
+              icon={<Store className="h-5 w-5" />}
+              accent="emerald"
+            />
+            <StatCard label="Delivery Partners" value={summary?.totalDeliveryPartners ?? '—'} icon={<Truck className="h-5 w-5" />} accent="emerald" />
+            <StatCard
+              label="Total Orders"
+              value={summary?.totalOrders ?? '—'}
+              hint={
+                summary?.activeOrders !== undefined
+                  ? `${summary.activeOrders} active`
+                  : summary?.pendingOrders !== undefined
+                    ? `${summary.pendingOrders} pending`
+                    : undefined
+              }
+              icon={<ShoppingBag className="h-5 w-5" />}
+              accent="emerald"
+            />
+            <StatCard label="Gross Revenue" value={summary?.totalRevenue === undefined ? '—' : formatCurrency(summary.totalRevenue)} icon={<CreditCard className="h-5 w-5" />} accent="emerald" />
+            <StatCard label="Platform Commission" value={summary?.totalCommissions === undefined ? '—' : formatCurrency(summary.totalCommissions)} icon={<BarChart3 className="h-5 w-5" />} accent="emerald" />
+            <StatCard label="Catalog Products" value={summary?.totalProducts ?? '—'} icon={<ShoppingBag className="h-5 w-5" />} accent="emerald" />
+            <StatCard label="Open Support Tickets" value={summary?.openTickets ?? '—'} icon={<HeadphonesIcon className="h-5 w-5" />} accent="amber" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <AdminBarChart
+              title="Top shops by gross sales"
+              subtitle="Sales report data from the Admin API"
+              items={chartReports}
+              formatValue={formatCurrency}
+              emptyMessage={loading ? 'Loading sales report…' : 'No sales report data available yet.'}
+            />
+            <AdminDonutChart
+              title="Order status mix"
+              subtitle="Status distribution for the loaded sub-orders"
+              items={orderStatusCounts}
+              emptyMessage={loading ? 'Loading order data…' : 'No order status data available yet.'}
+            />
+          </div>
+        </>
       )}
 
       {tab === 'shops' && <DataTable data={shops} columns={shopCols} rowKey={(r) => r.shopkeeperId} loading={loading} searchPlaceholder="Search shops, owners, email..." />}
@@ -306,7 +417,7 @@ export function AdminPortalPage() {
             value={txRef}
             onChange={(e) => { setTxRef(e.target.value); setTxError(''); }}
             placeholder="e.g. UTR1234567890"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-lime-600 focus:ring-2 focus:ring-lime-500/15"
           />
         </FormField>
       </Modal>
@@ -318,22 +429,23 @@ export function AdminPortalPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setTicketModal(null)}>Cancel</Button>
-            <Button onClick={handleUpdateTicket}>Save Status</Button>
+            <Button variant="success" onClick={handleUpdateTicket}>Save Status</Button>
           </>
         }
       >
         <FormField label="Ticket Status" required>
-          <select
+          <DropdownSelect
+            ariaLabel="Ticket Status"
             value={ticketStatus}
-            onChange={(e) => setTicketStatus(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="Open">Open</option>
-            <option value="InProgress">In Progress</option>
-            <option value="WaitingCustomer">Waiting Customer</option>
-            <option value="Resolved">Resolved</option>
-            <option value="Closed">Closed</option>
-          </select>
+            onValueChange={setTicketStatus}
+            options={[
+              { label: 'Open', value: 'Open' },
+              { label: 'In Progress', value: 'InProgress' },
+              { label: 'Waiting Customer', value: 'WaitingCustomer' },
+              { label: 'Resolved', value: 'Resolved' },
+              { label: 'Closed', value: 'Closed' },
+            ]}
+          />
         </FormField>
       </Modal>
     </div>

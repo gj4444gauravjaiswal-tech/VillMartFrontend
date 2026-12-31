@@ -4,6 +4,7 @@ import { villageMartApi, type AdminUserDto } from '@/Core/Services/villagemart.s
 import { useNotifications } from '@/Core/Context/NotificationContext';
 import { getErrorMessage } from '@/Core/Utils/error.util';
 import { Button } from '@/Shared/Components/Button';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 import { DataTable, type Column } from '@/Shared/Components/Tables';
 import { FilterTabs, LoadError, PageHeader, SearchInput, StatusPill, shortDate, useDebounced, useLoad } from '@/Shared/Components/Panel';
 
@@ -55,16 +56,13 @@ const ManageUsers: React.FC = () => {
     {
       header: 'Role',
       cell: (u) => (
-        <select
-          aria-label={`Change role for ${u.fullName}`}
+        <DropdownSelect
+          ariaLabel={`Change role for ${u.fullName}`}
           value={u.roleName}
-          onChange={(e) => void save(u.id, { roleName: e.target.value }, `${u.fullName} is now ${e.target.value}.`)}
-          className="eco-panel__control px-2 font-bold"
-        >
-          {ROLES.map((r) => (
-            <option key={r} value={r}>{r}</option>
-          ))}
-        </select>
+          onValueChange={(value) => void save(u.id, { roleName: value }, `${u.fullName} is now ${value}.`)}
+          options={ROLES.map((roleName) => ({ label: roleName, value: roleName }))}
+          size="compact"
+        />
       ),
     },
     { header: 'Shop', cell: (u) => (u.shopName ? `${u.shopName} (${u.shopApprovalStatus})` : '—') },

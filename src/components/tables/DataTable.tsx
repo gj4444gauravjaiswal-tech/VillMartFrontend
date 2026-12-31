@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 
 export interface DataTableColumn<T> {
   key: string;
@@ -92,24 +93,22 @@ export function DataTable<T>({
               setPage(1);
             }}
             placeholder={searchPlaceholder}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-500 focus:bg-white"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-lime-600 focus:bg-white focus:ring-2 focus:ring-lime-500/15"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {toolbarExtra}
-          <select
+          <DropdownSelect
             value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
+            onValueChange={(value) => {
+              setPageSize(Number(value));
               setPage(1);
             }}
-            className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700"
-          >
-            <option value={5}>5 / page</option>
-            <option value={10}>10 / page</option>
-            <option value={20}>20 / page</option>
-            <option value={50}>50 / page</option>
-          </select>
+            options={[5, 10, 20, 50].map((size) => ({ label: `${size} / page`, value: String(size) }))}
+            size="compact"
+            ariaLabel="Rows per page"
+            className="!w-auto"
+          />
         </div>
       </div>
 
@@ -123,7 +122,7 @@ export function DataTable<T>({
                     <button
                       type="button"
                       onClick={() => handleSort(col.key)}
-                      className="inline-flex items-center gap-1 hover:text-indigo-700"
+                      className="inline-flex items-center gap-1 hover:text-lime-800"
                     >
                       {col.header}
                       {sortKey === col.key ? (

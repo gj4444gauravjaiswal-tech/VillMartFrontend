@@ -119,7 +119,7 @@ export const ManageProducts: React.FC = () => {
           <FormSelect
             label="Category"
             value={catId}
-            onChange={(e) => setCatId(e.target.value)}
+            onChange={setCatId}
             options={[
               { value: '', label: 'Select category' },
               ...categories.data.map((c) => ({ value: String(c.id), label: c.categoryName })),

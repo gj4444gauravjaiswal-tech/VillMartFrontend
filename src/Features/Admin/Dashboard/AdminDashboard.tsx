@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   ArrowUpRight,
+  Boxes,
   CheckCircle2,
   HeadphonesIcon,
   IndianRupee,
@@ -20,6 +22,7 @@ import { useNotifications } from '@/Core/Context/NotificationContext';
 import { getErrorMessage } from '@/Core/Utils/error.util';
 import { Button } from '@/Shared/Components/Button';
 import { Empty, LoadError, money, useLoad } from '@/Shared/Components/Panel';
+import './AdminDashboard.scss';
 
 const ZERO: AdminDashboardDto = {
   totalUsers: 0,
@@ -83,33 +86,40 @@ const AdminDashboard: React.FC = () => {
   };
 
   const activeShare = s.totalOrders ? Math.round((s.activeOrders / s.totalOrders) * 100) : 0;
+  const activeOrderCount = Math.min(s.activeOrders, s.totalOrders);
+  const otherOrderCount = Math.max(0, s.totalOrders - activeOrderCount);
+  const orderChartStyle = {
+    background: s.totalOrders
+      ? `conic-gradient(#65a30d 0 ${activeShare}%, #e2e8f0 ${activeShare}% 100%)`
+      : 'conic-gradient(#e2e8f0 0 100%)',
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Executive Dark Header Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-6 sm:p-7 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="eco-admin-dashboard space-y-5">
+      <div className="eco-admin-dashboard__hero flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-indigo-300">
-            VillMart Admin Command Center
+          <p className="eco-admin-dashboard__eyebrow">
+            <Activity className="w-3.5 h-3.5" />
+            VillageMart · Admin analytics
           </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
-            Marketplace Operations &amp; Analytics
+          <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
+            Marketplace overview
           </h1>
-          <p className="text-sm text-slate-300 mt-1">
-            Real-time overview of revenue, commissions, sellers, deliveries, and customer support.
+          <p className="text-sm text-lime-50/90 mt-1.5 max-w-2xl">
+            Track platform performance, seller activity, orders, and customer support in one place.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Link
             to="/admin/shopkeepers"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 px-4 py-2.5 text-xs font-bold text-white transition"
+            className="eco-admin-dashboard__hero-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition"
           >
             Review KYC ({s.pendingShopkeepers})
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
           <Link
             to="/admin/reports"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-4 py-2.5 text-xs font-bold text-white border border-white/15 transition"
+            className="eco-admin-dashboard__hero-secondary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition"
           >
             View Reports
           </Link>
@@ -126,24 +136,21 @@ const AdminDashboard: React.FC = () => {
         }}
       />
 
-      {/* Top Executive KPI Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {[
           {
             label: 'Gross Revenue',
             value: money(s.grossRevenue),
             sub: `Seller payout ${money(s.totalShopkeeperEarnings ?? 0)}`,
-            accent: 'border-l-4 border-l-emerald-500',
-            iconBg: 'bg-emerald-50 text-emerald-600',
+            accent: 'revenue',
             icon: <IndianRupee className="w-5 h-5" />,
             to: '/admin/finance',
           },
           {
             label: 'Platform Commission',
             value: money(s.totalAdminCommission ?? 0),
-            sub: 'Live commission ledger',
-            accent: 'border-l-4 border-l-indigo-500',
-            iconBg: 'bg-indigo-50 text-indigo-600',
+            sub: 'Total earned',
+            accent: 'commission',
             icon: <Percent className="w-5 h-5" />,
             to: '/admin/commissions',
           },
@@ -151,25 +158,39 @@ const AdminDashboard: React.FC = () => {
             label: 'Total Orders',
             value: s.totalOrders,
             sub: `${s.activeOrders} active (${activeShare}%)`,
-            accent: 'border-l-4 border-l-sky-500',
-            iconBg: 'bg-sky-50 text-sky-600',
+            accent: 'orders',
             icon: <PackageCheck className="w-5 h-5" />,
             to: '/admin/orders',
           },
           {
-            label: 'Customers & Users',
+            label: 'Customers',
             value: s.totalUsers,
-            sub: `${s.totalDeliveryPartners} delivery partners`,
-            accent: 'border-l-4 border-l-amber-500',
-            iconBg: 'bg-amber-50 text-amber-600',
+            sub: 'Registered users',
+            accent: 'customers',
             icon: <Users className="w-5 h-5" />,
             to: '/admin/users',
+          },
+          {
+            label: 'Sellers',
+            value: s.totalShopkeepers,
+            sub: `${s.pendingShopkeepers} pending KYC`,
+            accent: 'sellers',
+            icon: <Store className="w-5 h-5" />,
+            to: '/admin/shopkeepers',
+          },
+          {
+            label: 'Products',
+            value: s.totalProducts,
+            sub: `${s.totalDeliveryPartners} delivery partners`,
+            accent: 'products',
+            icon: <Boxes className="w-5 h-5" />,
+            to: '/admin/products',
           },
         ].map((card) => (
           <Link
             key={card.label}
             to={card.to}
-            className={`bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-2xs hover:shadow-md transition ${card.accent}`}
+            className={`eco-admin-dashboard__metric ${card.accent}`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -181,7 +202,7 @@ const AdminDashboard: React.FC = () => {
                 </p>
                 <p className="text-[11px] text-slate-500 mt-1">{card.sub}</p>
               </div>
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}>
+              <div className="eco-admin-dashboard__metric-icon">
                 {card.icon}
               </div>
             </div>
@@ -189,18 +210,17 @@ const AdminDashboard: React.FC = () => {
         ))}
       </div>
 
-      {/* Analytics Chart + Quick Module Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs">
+        <section className="eco-admin-dashboard__panel lg:col-span-7">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                Revenue &amp; Sales by Seller
+                Revenue by seller
               </h2>
-              <p className="text-xs text-slate-500">Live data from /api/v1/admin/reports/sales</p>
+              <p className="text-xs text-slate-500">Gross sales and orders from the sales report</p>
             </div>
-            <Link to="/admin/reports" className="text-xs font-bold text-indigo-600 hover:underline">
-              Full Report →
+            <Link to="/admin/reports" className="eco-admin-dashboard__text-link">
+              Full report <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
@@ -210,20 +230,20 @@ const AdminDashboard: React.FC = () => {
               hint="Completed orders will appear in this chart automatically."
             />
           ) : (
-            <div className="space-y-3 pt-2">
-              {salesReport.data.slice(0, 8).map((row) => {
+            <div className="eco-admin-dashboard__sales-list">
+              {salesReport.data.slice(0, 7).map((row) => {
                 const pct = Math.max(4, Math.round((Number(row.grossSales || 0) / maxSales) * 100));
                 return (
-                  <div key={row.label} className="space-y-1">
+                  <div key={row.label} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-slate-800 truncate pr-2">{row.label}</span>
                       <span className="font-extrabold text-slate-900 shrink-0">
                         {money(row.grossSales)} · {row.orderCount} orders
                       </span>
                     </div>
-                    <div className="h-3 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="eco-admin-dashboard__bar-track">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-sky-500 transition-all"
+                        className="eco-admin-dashboard__bar-fill"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -232,18 +252,50 @@ const AdminDashboard: React.FC = () => {
               })}
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs space-y-4">
-          <h2 className="text-base font-extrabold text-slate-900">Admin Modules</h2>
-          <div className="grid grid-cols-2 gap-2.5">
+        <section className="eco-admin-dashboard__panel lg:col-span-5">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="eco-admin-dashboard__section-icon"><Activity className="w-4 h-4" /></span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Order activity</h2>
+              <p className="text-xs text-slate-500">Current order status mix</p>
+            </div>
+          </div>
+          <div className="eco-admin-dashboard__activity">
+            <div className="eco-admin-dashboard__donut" style={orderChartStyle}>
+              <div className="eco-admin-dashboard__donut-center">
+                <span>{stats.loading ? '…' : s.totalOrders}</span>
+                <small>Total orders</small>
+              </div>
+            </div>
+            <div className="eco-admin-dashboard__legend">
+              <div>
+                <span className="eco-admin-dashboard__legend-dot is-active" />
+                <span>Active orders</span>
+                <strong>{stats.loading ? '…' : activeOrderCount}</strong>
+              </div>
+              <div>
+                <span className="eco-admin-dashboard__legend-dot" />
+                <span>Other orders</span>
+                <strong>{stats.loading ? '…' : otherOrderCount}</strong>
+              </div>
+              <div className="eco-admin-dashboard__delivery-count">
+                <Truck className="w-4 h-4" />
+                <span>Delivery partners</span>
+                <strong>{stats.loading ? '…' : s.totalDeliveryPartners}</strong>
+              </div>
+            </div>
+          </div>
+          <div className="eco-admin-dashboard__module-heading">Quick access</div>
+          <div className="grid grid-cols-2 gap-2">
             {QUICK_MODULES.map((m) => {
               const Icon = m.icon;
               return (
                 <Link
                   key={m.to}
                   to={m.to}
-                  className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-100 hover:border-indigo-200 text-xs font-bold text-slate-800 hover:text-indigo-700 transition"
+                  className="eco-admin-dashboard__module"
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{m.label}</span>
@@ -251,24 +303,15 @@ const AdminDashboard: React.FC = () => {
               );
             })}
           </div>
-          <div className="rounded-xl bg-slate-900 text-white p-4 space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Platform Snapshot
-            </p>
-            <p className="text-sm font-bold">
-              {s.totalShopkeepers} Shops · {s.totalProducts} SKUs · {s.pendingShopkeepers} Pending KYC
-            </p>
-          </div>
-        </div>
+        </section>
       </div>
 
-      {/* Bottom Split: Pending KYC + Open Support Tickets */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs space-y-3">
+        <section className="eco-admin-dashboard__panel">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-extrabold text-slate-900">Pending Shop Approvals</h2>
-            <Link to="/admin/shopkeepers" className="text-xs font-bold text-indigo-600 hover:underline">
-              View all →
+            <Link to="/admin/shopkeepers" className="eco-admin-dashboard__text-link">
+              View all <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {pending.data.length === 0 ? (
@@ -278,7 +321,7 @@ const AdminDashboard: React.FC = () => {
               {pending.data.map((shop) => (
                 <li
                   key={shop.id}
-                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="eco-admin-dashboard__approval flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
                     <p className="text-sm font-extrabold text-slate-900">{shop.shopName}</p>
@@ -307,13 +350,13 @@ const AdminDashboard: React.FC = () => {
               ))}
             </ul>
           )}
-        </div>
+        </section>
 
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs space-y-3">
+        <section className="eco-admin-dashboard__panel">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-extrabold text-slate-900">Recent Support Tickets</h2>
-            <Link to="/admin/support" className="text-xs font-bold text-indigo-600 hover:underline">
-              Manage queue →
+          <Link to="/admin/support" className="eco-admin-dashboard__text-link">
+            Manage queue <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {tickets.data.length === 0 ? (
@@ -330,14 +373,14 @@ const AdminDashboard: React.FC = () => {
                       {t.category} • Priority: {t.priority}
                     </p>
                   </div>
-                  <span className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                  <span className="eco-admin-dashboard__ticket-status shrink-0">
                     {t.ticketStatus}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

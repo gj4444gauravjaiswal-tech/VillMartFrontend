@@ -1,0 +1,158 @@
+@use "../../../Styles/variables" as *;
+
+.eco-select {
+  &__trigger {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #dbe3d7;
+    border-radius: 12px;
+    color: #1e293b;
+    background: linear-gradient(180deg, #fff 0%, #fbfdf9 100%);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    cursor: pointer;
+    text-align: left;
+    transition: $transition;
+
+    &:hover:not(:disabled) {
+      border-color: #a3c778;
+      background: $white;
+    }
+
+    &:focus-visible {
+      outline: 0;
+      border-color: $eco-green;
+      box-shadow: 0 0 0 3px rgba($eco-green, 0.16);
+    }
+
+    &:disabled {
+      color: #94a3b8;
+      background: #f8fafc;
+      cursor: not-allowed;
+      opacity: 0.75;
+    }
+
+    &--compact {
+      min-height: 36px;
+      padding: 7px 10px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+    }
+
+    &.is-invalid {
+      border-color: #f87171;
+      background: #fffafa;
+
+      &:focus-visible {
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+      }
+    }
+  }
+
+  &__value {
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.is-placeholder {
+      color: #94a3b8;
+      font-weight: 500;
+    }
+  }
+
+  &__chevron {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    color: #64748b;
+    transition: transform 160ms ease, color 160ms ease;
+
+    &.is-open {
+      transform: rotate(180deg);
+      color: $eco-green-dark;
+    }
+  }
+
+  &__menu {
+    position: fixed;
+    z-index: 1000;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid #e2e8dc;
+    border-radius: 16px;
+    background: $white;
+    box-shadow: 0 20px 45px -18px rgba(15, 23, 42, 0.3), 0 4px 12px rgba(15, 23, 42, 0.08);
+    overscroll-behavior: contain;
+    animation: eco-select-appear 130ms ease-out;
+  }
+
+  &__option {
+    display: flex;
+    width: 100%;
+    min-height: 40px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 10px;
+    color: #334155;
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    text-align: left;
+    transition: background-color 120ms ease, color 120ms ease;
+
+    &:hover,
+    &.is-active {
+      color: #365314;
+      background: #f3f9e9;
+    }
+
+    &.is-selected {
+      color: #3f6212;
+      background: #ecfccb;
+      font-weight: 750;
+    }
+
+    &:disabled {
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    svg {
+      color: $eco-green-dark;
+    }
+  }
+}
+
+@keyframes eco-select-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-select__trigger,
+  .eco-select__chevron,
+  .eco-select__option {
+    transition: none;
+  }
+
+  .eco-select__menu {
+    animation: none;
+  }
+}

@@ -12,6 +12,7 @@ import {
 } from '@/components';
 import { villageMartApi, type DeliveryPartnerDto } from '@/Core/Services/villagemart.service';
 import { portalService, type AdminDeliveryRow, unwrapItems } from '@/services/portal.service';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 
 export const ManageDeliveries: React.FC = () => {
   const [tab, setTab] = useState<'assignments' | 'partners'>('assignments');
@@ -219,18 +220,18 @@ export const ManageDeliveries: React.FC = () => {
         }
       >
         <FormField label="Select Delivery Partner" required>
-          <select
+          <DropdownSelect
+            ariaLabel="Select Delivery Partner"
             value={selectedPartnerId}
-            onChange={(e) => setSelectedPartnerId(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">Choose a partner...</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.fullName} ({p.isAvailable ? 'Online' : 'Offline'}) — {p.vehicleType}
-              </option>
-            ))}
-          </select>
+            onValueChange={setSelectedPartnerId}
+            options={[
+              { label: 'Choose a partner...', value: '' },
+              ...partners.map((partner) => ({
+                label: `${partner.fullName} (${partner.isAvailable ? 'Online' : 'Offline'}) — ${partner.vehicleType}`,
+                value: String(partner.id),
+              })),
+            ]}
+          />
         </FormField>
       </Modal>
     </div>

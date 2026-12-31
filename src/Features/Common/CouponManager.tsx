@@ -155,7 +155,7 @@ export const CouponManager: React.FC<{
               name="discountType"
               label="Discount type"
               value={form.discountType}
-              onChange={(e) => set({ discountType: e.target.value as 'Percent' | 'Flat' })}
+              onChange={(value) => set({ discountType: value as 'Percent' | 'Flat' })}
               options={[
                 { label: 'Percentage (%)', value: 'Percent' },
                 { label: 'Flat amount (₹)', value: 'Flat' },

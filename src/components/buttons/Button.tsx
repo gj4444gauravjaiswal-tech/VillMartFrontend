@@ -8,7 +8,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-indigo-600 text-white hover:bg-indigo-700 border-transparent',
+  primary: 'bg-lime-700 text-white hover:bg-lime-800 border-transparent',
   secondary: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50',
   danger: 'bg-rose-600 text-white hover:bg-rose-700 border-transparent',
   success: 'bg-emerald-600 text-white hover:bg-emerald-700 border-transparent',
@@ -34,7 +34,7 @@ export function Button({
   return (
     <button
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border font-medium transition focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border font-medium transition focus:outline-none focus:ring-2 focus:ring-lime-600/30 disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...rest}
     >
       {loading && (

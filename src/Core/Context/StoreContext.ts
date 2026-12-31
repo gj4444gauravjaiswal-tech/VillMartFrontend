@@ -99,7 +99,7 @@ export interface StoreContextValue {
   isInWishlist: (productId: number) => boolean;
   selectHub: (hubId: string) => void;
   selectHubByPincode: (pincode: string, areaLabel?: string) => DeliveryHub;
-  addAddress: (addr: Omit<SavedAddress, 'id'>) => SavedAddress;
+  addAddress: (addr: Omit<SavedAddress, 'id'> & { id?: string }) => SavedAddress;
   updateAddress: (id: string, addr: Partial<Omit<SavedAddress, 'id'>>) => void;
   selectAddress: (id: string) => void;
   removeAddress: (id: string) => void;

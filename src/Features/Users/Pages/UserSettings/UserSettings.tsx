@@ -146,8 +146,7 @@ const UserSettings: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Manage FCM Web Push, PWA / Mobile App Push, and Firebase Phone SMS/WhatsApp
-              order alerts.
+              Manage browser/app push preferences and your verified phone number. Phone verification by itself does not send order SMS or WhatsApp messages.
             </p>
           </div>
           <Badge variant={isFirebaseLive ? "emerald" : "amber"}>
@@ -158,8 +157,9 @@ const UserSettings: React.FC = () => {
         {!isFirebaseLive && (
           <Alert variant="info" title="Firebase Configuration Ready">
             Add your <code>VITE_FIREBASE_*</code> and <code>VITE_FIREBASE_VAPID_KEY</code>{" "}
-            values in <code>.env.development</code> to switch from Local Preview Mode to
-            live Firebase Cloud Messaging & Phone OTP delivery.
+            values in <code>.env.development</code> for live Firebase Cloud Messaging and
+            phone OTP verification. Actual order SMS/WhatsApp delivery requires a messaging
+            provider configured on the API server.
           </Alert>
         )}
 
@@ -256,7 +256,7 @@ const UserSettings: React.FC = () => {
             <FormCheckbox
               variant="switch"
               label="SMS Order Alerts"
-              description="Rider arrival & OTP updates"
+              description="Preference only; requires an SMS provider on the API server"
               checked={channels.phoneSms}
               disabled={!verifiedPhone}
               onChange={(e) => updateChannels({ phoneSms: e.target.checked })}
@@ -265,7 +265,7 @@ const UserSettings: React.FC = () => {
             <FormCheckbox
               variant="switch"
               label="WhatsApp Updates"
-              description="Invoices & live tracking link"
+              description="Preference only; requires WhatsApp Business API configuration"
               checked={channels.whatsapp}
               disabled={!verifiedPhone}
               onChange={(e) => updateChannels({ whatsapp: e.target.checked })}
@@ -276,7 +276,7 @@ const UserSettings: React.FC = () => {
               variant="outline"
               onClick={() => simulateChannelNotification("phone")}
             >
-              Test Phone Alert
+              Preview Phone Alert (in app)
             </Button>
           </div>
         </div>

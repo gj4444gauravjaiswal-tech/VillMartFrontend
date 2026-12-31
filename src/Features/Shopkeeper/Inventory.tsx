@@ -16,6 +16,7 @@ import {
   type SellerInventoryRow,
   unwrapItems,
 } from '@/services/portal.service';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 
 export const SellerInventory: React.FC = () => {
   const [tab, setTab] = useState<'stock' | 'movements'>('stock');
@@ -136,12 +137,17 @@ export const SellerInventory: React.FC = () => {
       >
         <div className="space-y-4">
           <FormField label="Transaction Type" required>
-            <select value={txType} onChange={(e) => setTxType(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-              <option value="IN">Stock IN (+)</option>
-              <option value="OUT">Stock OUT (-)</option>
-              <option value="ADJUST">Manual Adjust</option>
-              <option value="RETURN">Customer Return (+)</option>
-            </select>
+            <DropdownSelect
+              ariaLabel="Transaction Type"
+              value={txType}
+              onValueChange={setTxType}
+              options={[
+                { label: 'Stock IN (+)', value: 'IN' },
+                { label: 'Stock OUT (-)', value: 'OUT' },
+                { label: 'Manual Adjust', value: 'ADJUST' },
+                { label: 'Customer Return (+)', value: 'RETURN' },
+              ]}
+            />
           </FormField>
           <FormField label="Quantity" required>
             <input type="number" value={qty} onChange={(e) => setQty(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />

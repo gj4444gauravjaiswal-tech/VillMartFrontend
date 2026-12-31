@@ -1,22 +1,25 @@
 import React, { useId } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { DropdownSelect, type DropdownOption } from './DropdownSelect';
 import './Forms.scss';
 
-export interface SelectOption {
-  label: string;
-  value: string;
-  disabled?: boolean;
-}
+export type SelectOption = DropdownOption;
 
-export interface FormSelectProps
-  extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
+export interface FormSelectProps {
+  id?: string;
+  name?: string;
+  value?: string;
+  defaultValue?: string;
   label?: string;
   options: SelectOption[];
   placeholder?: string;
   error?: string;
   helperText?: string;
   requiredMark?: boolean;
+  disabled?: boolean;
+  className?: string;
   containerClassName?: string;
+  onChange?: (value: string) => void;
+  onBlur?: () => void;
 }
 
 export const FormSelect: React.FC<FormSelectProps> = ({
@@ -27,17 +30,24 @@ export const FormSelect: React.FC<FormSelectProps> = ({
   helperText,
   requiredMark,
   id,
+  name,
+  value,
+  defaultValue,
+  disabled,
   className = '',
   containerClassName = '',
-  ...rest
+  onChange,
+  onBlur,
 }) => {
   const generatedId = useId();
   const selectId = id || generatedId;
+  const labelId = `${selectId}-label`;
 
   return (
     <div className={`eco-field w-full ${containerClassName}`}>
       {label && (
         <label
+          id={labelId}
           htmlFor={selectId}
           className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5"
         >
@@ -46,31 +56,21 @@ export const FormSelect: React.FC<FormSelectProps> = ({
         </label>
       )}
 
-      <div className="relative">
-        <select
-          id={selectId}
-          aria-invalid={Boolean(error)}
-          className={`eco-field__control w-full appearance-none pl-4 pr-10 py-3 rounded-xl border text-sm text-slate-900 cursor-pointer ${
-            error
-              ? 'eco-field__control--error border-red-400 bg-red-50/30'
-              : 'border-slate-200 bg-slate-50/60'
-          } ${className}`}
-          {...rest}
-        >
-          {placeholder && (
-            <option value="" disabled>
-              {placeholder}
-            </option>
-          )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
-        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-      </div>
+      <DropdownSelect
+        id={selectId}
+        name={name}
+        value={value}
+        defaultValue={defaultValue}
+        options={options}
+        onValueChange={(nextValue) => onChange?.(nextValue)}
+        onBlur={onBlur}
+        placeholder={placeholder ?? options.find((option) => option.value === '')?.label}
+        ariaLabel={label ? undefined : name ?? 'Select an option'}
+        ariaLabelledBy={label ? labelId : undefined}
+        disabled={disabled}
+        invalid={Boolean(error)}
+        className={`eco-field__control ${className}`}
+      />
 
       {error ? (
         <p role="alert" className="eco-field__error text-red-600 text-xs mt-1.5 font-medium">

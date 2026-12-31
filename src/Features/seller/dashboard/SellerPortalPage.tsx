@@ -16,6 +16,7 @@ import {
   type SellerInventoryRow,
   type SellerOrderRow,
 } from '@/services/portal.service';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 
 export function SellerPortalPage() {
   const [tab, setTab] = useState<'orders' | 'inventory'>('orders');
@@ -215,12 +216,17 @@ export function SellerPortalPage() {
       <Modal open={Boolean(stockItem)} title="Adjust Shop Inventory" subtitle={stockItem?.productName} onClose={() => setStockItem(null)} footer={<><Button variant="secondary" onClick={() => setStockItem(null)}>Cancel</Button><Button onClick={handleAdjustStock}>Save Adjustment</Button></>}>
         <div className="space-y-4">
           <FormField label="Transaction Type" required>
-            <select value={txType} onChange={(e) => setTxType(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-              <option value="IN">Stock IN (+)</option>
-              <option value="OUT">Stock OUT (-)</option>
-              <option value="ADJUST">Manual Adjust</option>
-              <option value="RETURN">Customer Return (+)</option>
-            </select>
+            <DropdownSelect
+              ariaLabel="Transaction Type"
+              value={txType}
+              onValueChange={setTxType}
+              options={[
+                { label: 'Stock IN (+)', value: 'IN' },
+                { label: 'Stock OUT (-)', value: 'OUT' },
+                { label: 'Manual Adjust', value: 'ADJUST' },
+                { label: 'Customer Return (+)', value: 'RETURN' },
+              ]}
+            />
           </FormField>
           <FormField label="Quantity" required error={formError}>
             <input type="number" value={qty} onChange={(e) => { setQty(e.target.value); setFormError(''); }} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />

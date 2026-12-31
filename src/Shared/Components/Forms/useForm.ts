@@ -60,15 +60,21 @@ export function useForm<TValues extends Record<string, string>>({
     [setFieldValue],
   );
 
-  const handleBlur = useCallback(
-    (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-      const name = e.target.name as keyof TValues;
+  const handleFieldBlur = useCallback(
+    (name: keyof TValues) => {
       setTouched((prev) => ({ ...prev, [name]: true }));
       if (validateOnBlur) {
         validateSingle(name, values[name] ?? '', values);
       }
     },
     [validateOnBlur, validateSingle, values],
+  );
+
+  const handleBlur = useCallback(
+    (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      handleFieldBlur(e.target.name as keyof TValues);
+    },
+    [handleFieldBlur],
   );
 
   const validateAll = useCallback((): boolean => {
@@ -110,6 +116,7 @@ export function useForm<TValues extends Record<string, string>>({
     setFieldError,
     handleChange,
     handleBlur,
+    handleFieldBlur,
     validateAll,
     resetForm,
   };

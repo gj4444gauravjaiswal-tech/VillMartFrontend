@@ -11,8 +11,16 @@ export interface PaginationResult<T> {
 
 export interface CategoryDto {
   id: string;
+  numericId?: number | null;
   categoryName: string;
   categoryImage?: string | null;
+}
+
+export interface AdminCategoryCommissionDto {
+  categoryId: number;
+  categoryName: string;
+  commissionRate: number;
+  isActive: boolean;
 }
 
 export interface CategorySectionDto {
@@ -646,26 +654,36 @@ export const villageMartApi = {
 
   // Admin (/api/v1/admin/*)
   async getAdminDashboard(): Promise<AdminDashboardDto> {
-    const res = await http.get<ApiResponse<AdminDashboardDto & {
-      totalCustomers?: number;
-      totalShops?: number;
-      pendingApprovals?: number;
-      totalRevenue?: number;
-      totalCommissions?: number;
-      pendingOrders?: number;
-    }>>('/api/v1/admin/dashboard');
-    const d = res.data.data;
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/dashboard');
+    let payload: unknown = res.data.data;
+    for (let depth = 0; depth < 3; depth += 1) {
+      if (!payload || typeof payload !== 'object' || !('data' in payload)) break;
+      const nested = payload.data;
+      if (!nested || typeof nested !== 'object') break;
+      payload = nested;
+    }
+    const d = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+    const readNumber = (...keys: string[]) => {
+      for (const key of keys) {
+        const value = d[key];
+        if (value !== null && value !== undefined && value !== '') {
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+      }
+      return 0;
+    };
     return {
-      totalUsers: d.totalUsers ?? d.totalCustomers ?? 0,
-      totalShopkeepers: d.totalShopkeepers ?? d.totalShops ?? 0,
-      pendingShopkeepers: d.pendingShopkeepers ?? d.pendingApprovals ?? 0,
-      totalProducts: d.totalProducts ?? 0,
-      totalOrders: d.totalOrders ?? 0,
-      activeOrders: d.activeOrders ?? d.pendingOrders ?? 0,
-      grossRevenue: d.grossRevenue ?? d.totalRevenue ?? 0,
-      totalAdminCommission: d.totalAdminCommission ?? d.totalCommissions ?? 0,
-      totalShopkeeperEarnings: d.totalShopkeeperEarnings ?? 0,
-      totalDeliveryPartners: d.totalDeliveryPartners ?? 0,
+      totalUsers: readNumber('totalUsers', 'totalCustomers'),
+      totalShopkeepers: readNumber('totalShopkeepers', 'totalShops'),
+      pendingShopkeepers: readNumber('pendingShopkeepers', 'pendingApprovals'),
+      totalProducts: readNumber('totalProducts'),
+      totalOrders: readNumber('totalOrders'),
+      activeOrders: readNumber('activeOrders', 'pendingOrders'),
+      grossRevenue: readNumber('grossRevenue', 'totalRevenue'),
+      totalAdminCommission: readNumber('totalAdminCommission', 'totalCommissions'),
+      totalShopkeeperEarnings: readNumber('totalShopkeeperEarnings'),
+      totalDeliveryPartners: readNumber('totalDeliveryPartners'),
     };
   },
 
@@ -722,19 +740,9 @@ export const villageMartApi = {
     };
   },
 
-  async getCategoryCommissions(): Promise<Array<{
-    categoryId: number;
-    categoryName: string;
-    commissionRate: number;
-    isActive: boolean;
-  }>> {
+  async getCategoryCommissions(): Promise<AdminCategoryCommissionDto[]> {
     const res = await http.get<ApiResponse<unknown>>('/api/v1/admin/category-commissions');
-    return unwrapArray<{
-      categoryId: number;
-      categoryName: string;
-      commissionRate: number;
-      isActive: boolean;
-    }>(res.data.data);
+    return unwrapArray<AdminCategoryCommissionDto>(res.data.data);
   },
 
   async saveCategoryCommission(payload: { categoryId: number; commissionRate: number }): Promise<ApiResponse<boolean>> {

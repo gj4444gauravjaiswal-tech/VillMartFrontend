@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Filter, Layers, Search, SlidersHorizontal, Zap, X } from "lucide-react";
 import { useStore } from "@/Core/Context/StoreContext";
 import { Button, EmptyState, ProductCard } from "@/Shared";
+import { DropdownSelect } from "@/Shared/Components/Forms";
 import "./ShopPage.scss";
 
 type SortOption = "featured" | "price_asc" | "price_desc" | "discount" | "rating";
@@ -153,34 +154,33 @@ export const ShopPage: React.FC = () => {
             </div>
 
             {/* Product-wise quick filter dropdown */}
-            <select
-              aria-label="Filter by specific product"
+            <DropdownSelect
+              ariaLabel="Filter by specific product"
               value={selectedProductSlug}
-              onChange={(e) => setSelectedProductSlug(e.target.value)}
-              className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:border-lime-600 cursor-pointer max-w-[190px]"
-            >
-              <option value="">All Products ({availableProductChoices.length})</option>
-              {availableProductChoices.map((p) => (
-                <option key={p.id} value={p.slug}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
+              onValueChange={setSelectedProductSlug}
+              options={[
+                { label: `All Products (${availableProductChoices.length})`, value: "" },
+                ...availableProductChoices.map((p) => ({ label: p.title, value: p.slug })),
+              ]}
+              size="compact"
+              className="max-w-[190px]"
+            />
 
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-slate-500" />
-              <select
-                aria-label="Sort products"
+              <DropdownSelect
+                ariaLabel="Sort products"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:border-lime-600 cursor-pointer"
-              >
-                <option value="featured">Sort: Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="discount">Biggest Discount</option>
-                <option value="rating">Top Rated</option>
-              </select>
+                onValueChange={(value) => setSortBy(value as SortOption)}
+                options={[
+                  { label: "Sort: Featured", value: "featured" },
+                  { label: "Price: Low to High", value: "price_asc" },
+                  { label: "Price: High to Low", value: "price_desc" },
+                  { label: "Biggest Discount", value: "discount" },
+                  { label: "Top Rated", value: "rating" },
+                ]}
+                size="compact"
+              />
             </div>
           </div>
         </div>

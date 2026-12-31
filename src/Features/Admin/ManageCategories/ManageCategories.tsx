@@ -7,7 +7,7 @@ import { Button } from '@/Shared/Components/Button';
 import { Modal } from '@/Shared/Components/Modal';
 import { FormInput, FormSelect } from '@/Shared/Components/Forms';
 import { DataTable, type Column } from '@/Shared/Components/Tables';
-import { ConfirmDialog, Empty, FilterTabs, ImagePicker, LoadError, PageHeader, useLoad } from '@/Shared/Components/Panel';
+import { ConfirmDialog, FilterTabs, ImagePicker, LoadError, PageHeader, useLoad } from '@/Shared/Components/Panel';
 
 interface CategoryForm { id: string; name: string; image?: string | null }
 interface SectionForm { id: string; title: string; label: string; categoryId: string; image?: string | null }
@@ -88,6 +88,13 @@ export const ManageCategories: React.FC = () => {
     }
   };
 
+  const sectionsForCategory = (category: CategoryDto) =>
+    secs.data.filter(
+      (section) =>
+        section.categoryPublicId === category.id ||
+        (!section.categoryPublicId && section.categoryName === category.categoryName),
+    );
+
   const sectionColumns: Column<CategorySectionDto>[] = [
     {
       header: 'Section',
@@ -124,6 +131,60 @@ export const ManageCategories: React.FC = () => {
     },
   ];
 
+  const categoryColumns: Column<CategoryDto>[] = [
+    {
+      header: 'Category',
+      cell: (c) => (
+        <div className="flex items-center gap-3 max-md:justify-end">
+          {c.categoryImage ? (
+            <img src={c.categoryImage} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+          ) : (
+            <span className="w-10 h-10 rounded-xl bg-lime-50 text-lime-600 flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" />
+            </span>
+          )}
+          <p className="font-bold text-slate-900">{c.categoryName}</p>
+        </div>
+      ),
+    },
+    {
+      header: 'Sections',
+      cell: (c) => <span className="font-bold">{sectionsForCategory(c).length}</span>,
+    },
+    {
+      header: 'Products',
+      cell: (c) => (
+        <span className="font-bold">
+          {sectionsForCategory(c).reduce((total, section) => total + section.productCount, 0)}
+        </span>
+      ),
+    },
+    {
+      header: 'Actions',
+      align: 'right',
+      cell: (c) => (
+        <div className="flex justify-end gap-1.5">
+          <Button
+            size="xs"
+            variant="outline"
+            aria-label={`Edit ${c.categoryName}`}
+            onClick={() => openCategory({ id: c.id, name: c.categoryName, image: c.categoryImage })}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-label={`Delete ${c.categoryName}`}
+            onClick={() => setRemoving({ name: c.categoryName, run: () => villageMartApi.deleteCategory(c.id) })}
+          >
+            <Trash2 className="w-4 h-4 text-red-600" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -141,35 +202,14 @@ export const ManageCategories: React.FC = () => {
 
       {showSections ? (
         <DataTable columns={sectionColumns} rows={secs.data} rowKey={(s) => s.id} loading={secs.loading} emptyText="No sections yet." />
-      ) : cats.data.length === 0 ? (
-        <div className="eco-panel__card">
-          <Empty title={cats.loading ? 'Loading…' : 'No categories yet'} />
-        </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-          {cats.data.map((c) => (
-            <article key={c.id} className="eco-panel__card eco-panel__card--hover overflow-hidden">
-              {c.categoryImage ? (
-                <img src={c.categoryImage} alt="" className="w-full aspect-[4/3] object-cover" />
-              ) : (
-                <div className="w-full aspect-[4/3] bg-lime-50 text-lime-600 flex items-center justify-center">
-                  <Layers className="w-8 h-8" />
-                </div>
-              )}
-              <div className="p-3.5 space-y-2.5">
-                <p className="font-extrabold text-sm text-slate-900 truncate">{c.categoryName}</p>
-                <div className="flex gap-1.5">
-                  <Button size="xs" variant="outline" leftIcon={<Pencil className="w-3.5 h-3.5" />} onClick={() => openCategory({ id: c.id, name: c.categoryName, image: c.categoryImage })}>
-                    Edit
-                  </Button>
-                  <Button size="xs" variant="ghost" aria-label={`Delete ${c.categoryName}`} onClick={() => setRemoving({ name: c.categoryName, run: () => villageMartApi.deleteCategory(c.id) })}>
-                    <Trash2 className="w-4 h-4 text-red-600" />
-                  </Button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
+        <DataTable
+          columns={categoryColumns}
+          rows={cats.data}
+          rowKey={(c) => c.id}
+          loading={cats.loading}
+          emptyText="No categories yet."
+        />
       )}
 
       <Modal isOpen={catForm !== null} onClose={() => setCatForm(null)} title={catForm?.id ? 'Edit category' : 'New category'}>
@@ -190,7 +230,7 @@ export const ManageCategories: React.FC = () => {
               label="Parent category"
               requiredMark
               value={secForm.categoryId}
-              onChange={(e) => setSecForm({ ...secForm, categoryId: e.target.value })}
+              onChange={(value) => setSecForm({ ...secForm, categoryId: value })}
               options={[{ label: 'Select category', value: '' }, ...cats.data.map((c) => ({ label: c.categoryName, value: c.id }))]}
             />
             <FormInput name="secTitle" label="Section title" requiredMark placeholder="Fresh Fruits" value={secForm.title} onChange={(e) => setSecForm({ ...secForm, title: e.target.value })} />
