@@ -75,7 +75,6 @@ const homeRoutes: RouteObject[] = [
   { path: '/product/:slug', element: <ProductDetailPage /> },
   { path: '/cart', element: <CartPage /> },
   { path: '/wishlist', element: <WishlistPage /> },
-  { path: '/checkout', element: <CheckoutPage /> },
   { path: '/orders', element: <OrdersPage /> },
   { path: '/nearby-shops', element: <NearbyShopsPage /> },
   { path: '/compare', element: <CompareProductsPage /> },
@@ -83,6 +82,10 @@ const homeRoutes: RouteObject[] = [
   { path: '/about', element: <AboutPage /> },
   { path: '/contact', element: <ContactPage /> },
   { path: '/become-seller', element: <BecomeSellerPage /> },
+  {
+    element: <ProtectedRoute />,
+    children: [{ path: '/checkout', element: <CheckoutPage /> }],
+  },
 ];
 
 // ---------------------------------------------------------------- ADMIN  (/admin/...)

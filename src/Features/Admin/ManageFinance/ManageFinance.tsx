@@ -17,10 +17,65 @@ import {
   type PlatformFeeConfig,
   type ReturnRequestRow,
   type SettlementRow,
-  unwrapItems,
+  unwrapPage,
+  unwrapResponseData,
 } from '@/services/portal.service';
+import { AdminBarChart, AdminDonutChart, type AdminChartItem } from '@/Features/Admin/AdminCharts';
 
 type FinanceTab = 'settlements' | 'payments' | 'returns' | 'refunds' | 'config';
+
+const asNumber = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const normalizePlatformConfig = (input: unknown): PlatformFeeConfig | null => {
+  const payload = unwrapResponseData(input);
+  if (!payload || typeof payload !== 'object') return null;
+  const value = payload as Record<string, unknown>;
+  const freeDeliveryThreshold = asNumber(value.freeDeliveryThreshold);
+  const defaultDeliveryFee = asNumber(value.defaultDeliveryFee);
+  const handlingFee = asNumber(value.handlingFee);
+  const defaultCommissionPercent = asNumber(value.defaultCommissionPercent);
+  const taxPercent = asNumber(value.taxPercent);
+  if (
+    freeDeliveryThreshold === undefined ||
+    defaultDeliveryFee === undefined ||
+    handlingFee === undefined ||
+    defaultCommissionPercent === undefined ||
+    taxPercent === undefined ||
+    typeof value.codEnabled !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    id: asNumber(value.id),
+    freeDeliveryThreshold,
+    defaultDeliveryFee,
+    handlingFee,
+    defaultCommissionPercent,
+    taxPercent,
+    codEnabled: value.codEnabled,
+    codMaxOrderAmount: asNumber(value.codMaxOrderAmount),
+  };
+};
+
+const countByStatus = (
+  groups: Array<{ prefix: string; values: string[] }>,
+): AdminChartItem[] => {
+  const counts = new Map<string, number>();
+  groups.forEach(({ prefix, values }) => {
+    values.forEach((status) => {
+      const label = `${prefix} · ${status || 'Unknown'}`;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    });
+  });
+  return [...counts].map(([label, value]) => ({ label, value }));
+};
+
+const formatRupees = (value: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 
 export const ManageFinance: React.FC = () => {
   const [tab, setTab] = useState<FinanceTab>('settlements');
@@ -28,16 +83,10 @@ export const ManageFinance: React.FC = () => {
   const [payments, setPayments] = useState<AdminPaymentRow[]>([]);
   const [returnsList, setReturnsList] = useState<ReturnRequestRow[]>([]);
   const [refunds, setRefunds] = useState<AdminRefundRow[]>([]);
-  const [config, setConfig] = useState<PlatformFeeConfig>({
-    freeDeliveryThreshold: 149,
-    defaultDeliveryFee: 20,
-    handlingFee: 0,
-    defaultCommissionPercent: 10,
-    taxPercent: 0,
-    codEnabled: true,
-    codMaxOrderAmount: 5000,
-  });
+  const [recordTotals, setRecordTotals] = useState({ settlements: 0, payments: 0, returns: 0, refunds: 0 });
+  const [config, setConfig] = useState<PlatformFeeConfig | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [releaseModal, setReleaseModal] = useState<SettlementRow | null>(null);
@@ -53,11 +102,37 @@ export const ManageFinance: React.FC = () => {
         portalService.getAdminRefunds(100),
         portalService.getPlatformConfig(),
       ]);
-      if (setRes.status === 'fulfilled') setSettlements(unwrapItems<SettlementRow>(setRes.value.data?.data));
-      if (payRes.status === 'fulfilled') setPayments(unwrapItems<AdminPaymentRow>(payRes.value.data?.data));
-      if (retRes.status === 'fulfilled') setReturnsList(unwrapItems<ReturnRequestRow>(retRes.value.data?.data));
-      if (refRes.status === 'fulfilled') setRefunds(unwrapItems<AdminRefundRow>(refRes.value.data?.data));
-      if (cfgRes.status === 'fulfilled' && cfgRes.value.data?.data) setConfig(cfgRes.value.data.data);
+      const failures: string[] = [];
+      if (setRes.status === 'fulfilled') {
+        const page = unwrapPage<SettlementRow>(setRes.value.data);
+        setSettlements(page.items);
+        setRecordTotals((previous) => ({ ...previous, settlements: page.totalRecords }));
+      } else failures.push('settlements');
+      if (payRes.status === 'fulfilled') {
+        const page = unwrapPage<AdminPaymentRow>(payRes.value.data);
+        setPayments(page.items);
+        setRecordTotals((previous) => ({ ...previous, payments: page.totalRecords }));
+      } else failures.push('payments');
+      if (retRes.status === 'fulfilled') {
+        const page = unwrapPage<ReturnRequestRow>(retRes.value.data);
+        setReturnsList(page.items);
+        setRecordTotals((previous) => ({ ...previous, returns: page.totalRecords }));
+      } else failures.push('returns');
+      if (refRes.status === 'fulfilled') {
+        const page = unwrapPage<AdminRefundRow>(refRes.value.data);
+        setRefunds(page.items);
+        setRecordTotals((previous) => ({ ...previous, refunds: page.totalRecords }));
+      } else failures.push('refunds');
+      if (cfgRes.status === 'fulfilled') {
+        const nextConfig = normalizePlatformConfig(cfgRes.value.data);
+        if (nextConfig) setConfig(nextConfig);
+        else failures.push('platform configuration');
+      } else failures.push('platform configuration');
+      setLoadError(
+        failures.length
+          ? `Could not load ${failures.join(', ')}. Check the Admin API response and refresh.`
+          : '',
+      );
     } finally {
       setLoading(false);
     }
@@ -105,6 +180,10 @@ export const ManageFinance: React.FC = () => {
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!config) {
+      setAlert({ type: 'error', message: 'Platform configuration is not loaded yet.' });
+      return;
+    }
     try {
       await portalService.savePlatformConfig(config);
       setAlert({ type: 'success', message: 'Platform fee & delivery config saved!' });
@@ -124,7 +203,7 @@ export const ManageFinance: React.FC = () => {
       header: 'Action',
       render: (r) =>
         r.settlementStatus !== 'Paid' ? (
-          <Button size="sm" onClick={() => { setReleaseModal(r); setTxRef(''); }}>Release</Button>
+          <Button size="sm" variant="success" onClick={() => { setReleaseModal(r); setTxRef(''); }}>Release</Button>
         ) : <span className="text-xs text-slate-400">Paid</span>,
     },
   ];
@@ -183,21 +262,46 @@ export const ManageFinance: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Finance, Returns &amp; Settings</h1>
+          <h1 className="text-2xl font-extrabold text-lime-950">Finance, Returns &amp; Settings</h1>
           <p className="text-sm text-slate-500">Manage settlements, payments, returns, refunds, and platform fee rules.</p>
         </div>
-        <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={loading} onClick={() => void loadAll()}>
+        <Button variant="success" icon={<RefreshCw className="h-4 w-4" />} loading={loading} onClick={() => void loadAll()}>
           Refresh
         </Button>
       </div>
 
+      {loadError && <Alert type="error" message={loadError} onClose={() => setLoadError('')} />}
       {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
       <div className="grid gap-4 sm:grid-cols-4">
-        <StatCard label="Settlements" value={settlements.length} icon={<Wallet className="h-5 w-5" />} accent="indigo" />
-        <StatCard label="Payments" value={payments.length} icon={<CreditCard className="h-5 w-5" />} accent="emerald" />
-        <StatCard label="Returns" value={returnsList.length} icon={<RotateCcw className="h-5 w-5" />} accent="amber" />
-        <StatCard label="Refunds" value={refunds.length} icon={<CheckCircle2 className="h-5 w-5" />} accent="rose" />
+        <StatCard label="Settlements" value={recordTotals.settlements} hint={`${settlements.length} loaded`} icon={<Wallet className="h-5 w-5" />} accent="emerald" />
+        <StatCard label="Payments" value={recordTotals.payments} hint={`${payments.length} loaded`} icon={<CreditCard className="h-5 w-5" />} accent="emerald" />
+        <StatCard label="Returns" value={recordTotals.returns} hint={`${returnsList.length} loaded`} icon={<RotateCcw className="h-5 w-5" />} accent="amber" />
+        <StatCard label="Refunds" value={recordTotals.refunds} hint={`${refunds.length} loaded`} icon={<CheckCircle2 className="h-5 w-5" />} accent="rose" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <AdminBarChart
+          title="Settlement flow"
+          subtitle={`Totals across ${settlements.length} loaded settlement records`}
+          items={[
+            { label: 'Gross sales', value: settlements.reduce((sum, row) => sum + (Number(row.grossAmount) || 0), 0) },
+            { label: 'Commission deducted', value: settlements.reduce((sum, row) => sum + (Number(row.commissionDeducted) || 0), 0) },
+            { label: 'Net payable', value: settlements.reduce((sum, row) => sum + (Number(row.netPayable) || 0), 0) },
+          ]}
+          formatValue={formatRupees}
+          emptyMessage={loading ? 'Loading settlement data…' : 'No settlement totals available yet.'}
+        />
+        <AdminDonutChart
+          title="Finance request status"
+          subtitle="Payment, return, and refund statuses from loaded records"
+          items={countByStatus([
+            { prefix: 'Payment', values: payments.map((row) => row.paymentStatus || 'Pending') },
+            { prefix: 'Return', values: returnsList.map((row) => row.returnStatus || row.status || 'Requested') },
+            { prefix: 'Refund', values: refunds.map((row) => row.refundStatus || row.status || 'Pending') },
+          ])}
+          emptyMessage={loading ? 'Loading finance activity…' : 'No payment, return, or refund records available yet.'}
+        />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -210,7 +314,7 @@ export const ManageFinance: React.FC = () => {
             ['config', 'Platform Config'],
           ] as [FinanceTab, string][]
         ).map(([id, label]) => (
-          <Button key={id} variant={tab === id ? 'primary' : 'secondary'} onClick={() => setTab(id)}>
+          <Button key={id} variant={tab === id ? 'success' : 'secondary'} onClick={() => setTab(id)}>
             {id === 'config' && <Settings className="h-4 w-4 mr-1" />}
             {label}
           </Button>
@@ -221,42 +325,47 @@ export const ManageFinance: React.FC = () => {
         <DataTable data={settlements} columns={settlementCols} rowKey={(r) => r.id} loading={loading} searchPlaceholder="Search party or status..." />
       )}
       {tab === 'payments' && (
-        <DataTable data={payments} columns={paymentCols} rowKey={(r) => String(r.id ?? r.paymentId ?? Math.random())} loading={loading} searchPlaceholder="Search order #, customer, ref..." />
+        <DataTable data={payments} columns={paymentCols} rowKey={(r) => String(r.id ?? r.paymentId ?? `${r.orderId ?? 'payment'}-${r.createdAt ?? ''}`)} loading={loading} searchPlaceholder="Search order #, customer, ref..." />
       )}
       {tab === 'returns' && (
-        <DataTable data={returnsList} columns={returnCols} rowKey={(r) => String(r.id ?? r.returnRequestId ?? Math.random())} loading={loading} searchPlaceholder="Search returns..." />
+        <DataTable data={returnsList} columns={returnCols} rowKey={(r) => String(r.id ?? r.returnRequestId ?? `${r.orderId ?? 'return'}-${r.createdAt ?? ''}`)} loading={loading} searchPlaceholder="Search returns..." />
       )}
       {tab === 'refunds' && (
-        <DataTable data={refunds} columns={refundCols} rowKey={(r) => String(r.id ?? r.refundId ?? Math.random())} loading={loading} searchPlaceholder="Search refunds..." />
+        <DataTable data={refunds} columns={refundCols} rowKey={(r) => String(r.id ?? r.refundId ?? `${r.orderId ?? 'refund'}-${r.createdAt ?? ''}`)} loading={loading} searchPlaceholder="Search refunds..." />
       )}
       {tab === 'config' && (
-        <form onSubmit={(e) => void handleSaveConfig(e)} className="bg-white rounded-2xl border border-slate-100 p-6 shadow-2xs max-w-2xl space-y-4">
-          <h2 className="text-lg font-extrabold text-slate-900">Delivery &amp; Commission Settings</h2>
+        <form onSubmit={(e) => void handleSaveConfig(e)} className="max-w-2xl space-y-4 rounded-2xl border border-emerald-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-extrabold text-lime-950">Delivery &amp; Commission Settings</h2>
+          {!config && (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              Platform settings are unavailable until the configuration API returns valid data.
+            </p>
+          )}
           <div className="grid sm:grid-cols-2 gap-4">
             <FormField label="Free Delivery Threshold (₹)" required>
-              <input type="number" value={config.freeDeliveryThreshold} onChange={(e) => setConfig({ ...config, freeDeliveryThreshold: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.freeDeliveryThreshold ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, freeDeliveryThreshold: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
             <FormField label="Default Delivery Fee (₹)" required>
-              <input type="number" value={config.defaultDeliveryFee} onChange={(e) => setConfig({ ...config, defaultDeliveryFee: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.defaultDeliveryFee ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, defaultDeliveryFee: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
             <FormField label="Handling Fee (₹)">
-              <input type="number" value={config.handlingFee} onChange={(e) => setConfig({ ...config, handlingFee: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.handlingFee ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, handlingFee: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
             <FormField label="Default Commission (%)">
-              <input type="number" value={config.defaultCommissionPercent} onChange={(e) => setConfig({ ...config, defaultCommissionPercent: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.defaultCommissionPercent ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, defaultCommissionPercent: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
             <FormField label="Tax Percent (%)">
-              <input type="number" value={config.taxPercent} onChange={(e) => setConfig({ ...config, taxPercent: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.taxPercent ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, taxPercent: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
             <FormField label="COD Max Order Amount (₹)">
-              <input type="number" value={config.codMaxOrderAmount ?? 5000} onChange={(e) => setConfig({ ...config, codMaxOrderAmount: Number(e.target.value) })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input type="number" value={config?.codMaxOrderAmount ?? ''} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, codMaxOrderAmount: Number(e.target.value) } : current)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </FormField>
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
-            <input type="checkbox" checked={config.codEnabled} onChange={(e) => setConfig({ ...config, codEnabled: e.target.checked })} className="w-4 h-4 accent-indigo-600" />
+            <input type="checkbox" checked={config?.codEnabled ?? false} disabled={!config} onChange={(e) => setConfig((current) => current ? { ...current, codEnabled: e.target.checked } : current)} className="w-4 h-4 accent-lime-600" />
             Enable Cash on Delivery (COD)
           </label>
-          <Button type="submit">Save Platform Config</Button>
+          <Button type="submit" variant="success" disabled={!config}>Save Platform Config</Button>
         </form>
       )}
 

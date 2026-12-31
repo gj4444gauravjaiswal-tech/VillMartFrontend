@@ -337,9 +337,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       pushNotification(
         {
-          title: 'Phone Alerts Activated',
-          body: `${session.phoneNumber} is now subscribed for SMS & WhatsApp delivery alerts.`,
-          channel: 'phone',
+          title: 'Phone Number Verified',
+          body: `${session.phoneNumber} is verified. SMS and WhatsApp order delivery still requires a messaging provider configured on the API server.`,
+          channel: 'in_app',
           category: 'system',
           link: '/user/settings',
         },
@@ -369,8 +369,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
           link: '/orders',
         },
         phone: {
-          title: `📱 SMS/WhatsApp Alert (${verifiedPhone || '+91 9876543210'})`,
-          body: 'VillageMart: Order packed! Your 10-min express rider is on the way. Track live in app.',
+          title: `Phone Alert Preview (not sent)`,
+          body: `In-app preview for ${verifiedPhone || 'your phone number'}. Live SMS/WhatsApp delivery requires a messaging provider configured on the API server.`,
           link: '/orders',
         },
         app: {

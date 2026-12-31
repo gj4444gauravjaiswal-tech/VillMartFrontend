@@ -159,7 +159,7 @@ export const LocationManager: React.FC<{ config: LocationConfig; icon: React.Rea
                 label={parent.entity}
                 requiredMark
                 value={form.parentId}
-                onChange={(e) => setForm({ ...form, parentId: e.target.value })}
+                onChange={(value) => setForm({ ...form, parentId: value })}
                 options={[
                   { label: `Select ${parent.entity.toLowerCase()}`, value: '' },
                   ...parents.data.map((p) => ({

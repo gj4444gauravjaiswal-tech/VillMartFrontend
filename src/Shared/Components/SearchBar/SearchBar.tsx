@@ -1,5 +1,6 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
+import { DropdownSelect } from '../Forms';
 
 export interface SearchBarProps {
   value: string;
@@ -30,21 +31,17 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
   return (
     <div
-      className={`flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden focus-within:border-lime-500 focus-within:ring-2 focus-within:ring-lime-500/20 transition ${heightCls} ${className}`}
+      className={`eco-searchbar flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden focus-within:border-lime-500 focus-within:ring-2 focus-within:ring-lime-500/20 transition ${heightCls} ${className}`}
     >
       {scopeOptions && scopeOptions.length > 0 && onScopeChange && (
-        <select
-          aria-label="Search scope"
+        <DropdownSelect
+          ariaLabel="Search scope"
           value={scopeValue}
-          onChange={(e) => onScopeChange(e.target.value)}
-          className="h-full pl-3 pr-2 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
-        >
-          {scopeOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={onScopeChange}
+          options={scopeOptions}
+          size="compact"
+          className="!h-full !min-h-0 !w-auto !rounded-none !border-0 !border-r !border-slate-200 !bg-slate-50 !px-3 !py-0 !shadow-none"
+        />
       )}
 
       <span className="pl-3 pr-2 text-slate-400 shrink-0 flex items-center">

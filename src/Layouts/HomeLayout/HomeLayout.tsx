@@ -181,15 +181,6 @@ export const HomeLayout: React.FC = () => {
 
           {/* Minimal Role-Aware Navigation */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            {isPrivilegedRole && (
-              <Link
-                to={dashboardPathFor(user?.role)}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
-              >
-                <span>{user?.role} Console</span>
-              </Link>
-            )}
-
             {isAuthenticated && !isPrivilegedRole && (
               <>
                 <Link

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
@@ -16,6 +16,7 @@ import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
 import { villageMartApi } from "@/Core/Services/villagemart.service";
 import { getRazorpayPublicKey, loadRazorpayScript } from "@/Core/Utils/razorpay.util";
+import { getErrorMessage } from "@/Core/Utils/error.util";
 import {
   Alert,
   Button,
@@ -41,20 +42,15 @@ export const CheckoutPage: React.FC = () => {
     appliedCoupon,
     placeOrder,
   } = useStore();
-  const { pushNotification, channels, verifiedPhone, showToast } = useNotifications();
+  const { pushNotification, showToast } = useNotifications();
 
   const [showNewAddressForm, setShowNewAddressForm] = useState(addresses.length === 0);
   const [deliverySlot, setDeliverySlot] = useState<"express" | "scheduled">("express");
   const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "cod">("razorpay");
   const [isPlacing, setIsPlacing] = useState(false);
-  const [gatewaySession, setGatewaySession] = useState<{
-    rzpOrderId: string;
-    amountInPaise: number;
-    backendOrderId?: number;
-    backendOrderNumber?: string;
-    activeAddress: typeof addresses[number];
-    selectedRail: "UPI" | "Card" | "NetBanking" | "Wallet";
-  } | null>(null);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const addressesRef = useRef(addresses);
+  const selectedAddressIdRef = useRef(selectedAddressId);
 
   const addressForm = useForm({
     initialValues: {
@@ -68,6 +64,63 @@ export const CheckoutPage: React.FC = () => {
     },
     schema: FORM_SCHEMAS.address,
   });
+
+  useEffect(() => {
+    addressesRef.current = addresses;
+    selectedAddressIdRef.current = selectedAddressId;
+  }, [addresses, selectedAddressId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let active = true;
+    void villageMartApi
+      .getAddresses()
+      .then((result) => {
+        if (!active) return;
+        const savedAddresses = result.data.map((address) => ({
+          id: address.id,
+          label: address.label,
+          recipientName: address.recipientName,
+          phone: address.phone,
+          street: address.street,
+          landmark: address.landmark || undefined,
+          city: address.city,
+          pincode: address.pincode,
+          isDefault: address.isDefault,
+        }));
+        const localAddressIdFor = (address: (typeof savedAddresses)[number]) =>
+          addressesRef.current.find(
+            (local) =>
+              local.id === address.id ||
+              (local.street === address.street &&
+                local.pincode === address.pincode &&
+                local.recipientName === address.recipientName &&
+                local.phone === address.phone),
+          )?.id;
+
+        savedAddresses.forEach((address) => {
+          if (!localAddressIdFor(address)) addAddress(address);
+        });
+        if (!selectedAddressIdRef.current && savedAddresses.length > 0) {
+          const preferred = savedAddresses.find((address) => address.isDefault) ?? savedAddresses[0];
+          selectAddress(localAddressIdFor(preferred) ?? preferred.id);
+          setShowNewAddressForm(false);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        showToast({
+          title: "Saved addresses unavailable",
+          body: getErrorMessage(error),
+          variant: "error",
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [addAddress, isAuthenticated, selectAddress, showToast]);
 
   if (cartSummary.itemCount === 0) {
     return (
@@ -86,10 +139,8 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
-  const handleSaveAddress = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addressForm.validateAll()) return;
-    addAddress({
+  const persistNewAddress = async () => {
+    const values = {
       label: addressForm.values.label,
       recipientName: addressForm.values.recipientName.trim(),
       phone: addressForm.values.phone.trim(),
@@ -97,35 +148,45 @@ export const CheckoutPage: React.FC = () => {
       landmark: addressForm.values.landmark.trim(),
       city: addressForm.values.city.trim(),
       pincode: addressForm.values.pincode.trim(),
-    });
-    addressForm.resetForm();
-    setShowNewAddressForm(false);
+    };
+    const result = await villageMartApi.saveAddress(values);
+    if (!result.success) {
+      throw new Error(result.message || "The delivery address could not be saved.");
+    }
+    return addAddress(values);
   };
 
-  const finalizeOrderNotification = (orderId: string, total: number, riderName: string, eta: number) => {
+  const handleSaveAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addressForm.validateAll()) return;
+    setIsSavingAddress(true);
+    try {
+      await persistNewAddress();
+      addressForm.resetForm();
+      setShowNewAddressForm(false);
+      showToast({ title: "Address saved", body: "This address is ready for checkout.", variant: "success" });
+    } catch (error) {
+      showToast({
+        title: "Address could not be saved",
+        body: error instanceof Error ? error.message : getErrorMessage(error),
+        variant: "error",
+      });
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
+
+  const finalizeOrderNotification = (orderId: string, riderName: string, eta: number) => {
     pushNotification(
       {
         title: `Order ${orderId} Confirmed!`,
         body: `Packing at ${selectedHub.hubName}. Rider ${riderName} assigned (${eta} mins ETA).`,
-        channel: channels.webPush ? "web" : channels.phoneSms ? "phone" : "app",
+        channel: "in_app",
         category: "order",
         link: "/orders",
       },
       "success",
     );
-
-    if (channels.phoneSms && verifiedPhone) {
-      pushNotification(
-        {
-          title: `SMS Sent to ${verifiedPhone}`,
-          body: `VillageMart: Order ${orderId} for ₹${total.toFixed(0)} confirmed!`,
-          channel: "phone",
-          category: "order",
-          link: "/orders",
-        },
-        "info",
-      );
-    }
   };
 
   const handlePlaceOrder = async () => {
@@ -133,99 +194,85 @@ export const CheckoutPage: React.FC = () => {
 
     if (showNewAddressForm || !activeAddress) {
       if (!addressForm.validateAll()) return;
-      activeAddress = addAddress({
-        label: addressForm.values.label,
-        recipientName: addressForm.values.recipientName.trim(),
-        phone: addressForm.values.phone.trim(),
-        street: addressForm.values.street.trim(),
-        landmark: addressForm.values.landmark.trim(),
-        city: addressForm.values.city.trim(),
-        pincode: addressForm.values.pincode.trim(),
-      });
-      setShowNewAddressForm(false);
     }
 
     setIsPlacing(true);
 
     try {
-      let backendOrderId: number | undefined;
-      let backendOrderNumber: string | undefined;
-
-      // Attempt backend order creation when authenticated
-      if (isAuthenticated) {
-        try {
-          const orderRes = await villageMartApi.saveOrder({
-            shippingName: activeAddress.recipientName,
-            shippingPhone: activeAddress.phone,
-            shippingAddress: `${activeAddress.street}${activeAddress.landmark ? `, ${activeAddress.landmark}` : ""}`,
-            shippingCity: activeAddress.city,
-            shippingPincode: activeAddress.pincode,
-            deliverySlot: deliverySlot === "express" ? "Express" : "Scheduled",
-            etaMinutes: deliverySlot === "express" ? selectedHub.etaMinutes : 45,
-            couponCode: appliedCoupon?.code,
-            paymentMethod: paymentMethod === "razorpay" ? "Razorpay" : "COD",
-            items: cartSummary.detailedItems.map((d) => ({
-              productTitle: d.product.title,
-              variantLabel: d.cartItem.variantLabel,
-              productImage: d.product.img,
-              unitPrice: d.unitPrice,
-              quantity: d.cartItem.quantity,
-            })),
-          });
-          backendOrderId = orderRes.data?.id as number | undefined;
-          backendOrderNumber = orderRes.data?.orderNumber as string | undefined;
-        } catch {
-          // Fall back cleanly if backend DB isn't migrated yet
-        }
+      if (showNewAddressForm || !activeAddress) {
+        activeAddress = await persistNewAddress();
+        setShowNewAddressForm(false);
       }
 
-      if (paymentMethod === "razorpay") {
-        let rzpOrderId = `order_sim_${Date.now()}`;
-        let amountInPaise = Math.round(cartSummary.total * 100);
-        let currency = "INR";
-        let keyId = getRazorpayPublicKey();
-        let isSimulated = !keyId;
+      if (!activeAddress) {
+        throw new Error("Select or add a delivery address before placing your order.");
+      }
 
-        if (isAuthenticated && backendOrderId) {
-          try {
-            const rzp = await villageMartApi.createRazorpayOrder(backendOrderId);
-            rzpOrderId = rzp.razorpayOrderId;
-            amountInPaise = rzp.amountInPaise;
-            currency = rzp.currency;
-            keyId = getRazorpayPublicKey(rzp.keyId);
-            isSimulated = rzp.isSimulated || !keyId;
-          } catch {
-            // Continue with local key or sandbox preview
-          }
+      const orderRes = await villageMartApi.saveOrder({
+        shippingName: activeAddress.recipientName,
+        shippingPhone: activeAddress.phone,
+        shippingAddress: `${activeAddress.street}${activeAddress.landmark ? `, ${activeAddress.landmark}` : ""}`,
+        shippingCity: activeAddress.city,
+        shippingPincode: activeAddress.pincode,
+        deliverySlot: deliverySlot === "express" ? "Express" : "Scheduled",
+        etaMinutes: deliverySlot === "express" ? selectedHub.etaMinutes : 45,
+        couponCode: appliedCoupon?.code,
+        paymentMethod: paymentMethod === "razorpay" ? "Razorpay" : "COD",
+        items: cartSummary.detailedItems.map((d) => ({
+          productTitle: d.product.title,
+          variantLabel: d.cartItem.variantLabel,
+          productImage: d.product.img,
+          unitPrice: d.unitPrice,
+          quantity: d.cartItem.quantity,
+        })),
+      });
+      if (!orderRes.success) {
+        throw new Error(orderRes.message || "The order could not be created.");
+      }
+      const rawBackendOrderId = orderRes.data?.id;
+      const backendOrderId =
+        typeof rawBackendOrderId === "number" ? rawBackendOrderId : Number(rawBackendOrderId);
+      if (!Number.isFinite(backendOrderId)) {
+        throw new Error("The server did not return an order ID for payment.");
+      }
+      const backendOrderNumber = String(orderRes.data?.orderNumber ?? "");
+
+      if (paymentMethod === "razorpay") {
+        const rzp = await villageMartApi.createRazorpayOrder(backendOrderId);
+        const keyId = getRazorpayPublicKey(rzp.keyId);
+        if (rzp.isSimulated || !keyId || !rzp.razorpayOrderId) {
+          throw new Error(
+            "Razorpay is not configured for live test checkout. Configure the Razorpay test Key ID and Key Secret on the API server.",
+          );
         }
 
-        const scriptReady = !isSimulated && (await loadRazorpayScript());
+        const scriptReady = await loadRazorpayScript();
+        if (!scriptReady || !window.Razorpay) {
+          throw new Error("Razorpay Checkout could not be loaded. Check your internet connection and try again.");
+        }
 
-        if (scriptReady && window.Razorpay && keyId) {
-          const rzpCheckout = new window.Razorpay({
-            key: keyId,
-            amount: amountInPaise,
-            currency,
-            name: "VillageMart",
-            description: `Order Payment (${cartSummary.itemCount} items)`,
-            order_id: rzpOrderId,
-            prefill: {
-              name: activeAddress.recipientName || user?.fullName,
-              email: user?.email,
-              contact: activeAddress.phone,
-            },
-            theme: { color: "#65a30d" },
-            handler: async (response) => {
-              if (isAuthenticated) {
-                try {
-                  await villageMartApi.verifyRazorpayPayment({
-                    razorpayOrderId: response.razorpay_order_id,
-                    razorpayPaymentId: response.razorpay_payment_id,
-                    razorpaySignature: response.razorpay_signature,
-                  });
-                } catch {
-                  // Logged in backend
-                }
+        const rzpCheckout = new window.Razorpay({
+          key: keyId,
+          amount: rzp.amountInPaise,
+          currency: rzp.currency,
+          name: "VillageMart",
+          description: `Order Payment (${cartSummary.itemCount} items)`,
+          order_id: rzp.razorpayOrderId,
+          prefill: {
+            name: activeAddress.recipientName || user?.fullName,
+            email: user?.email,
+            contact: activeAddress.phone,
+          },
+          theme: { color: "#65a30d" },
+          handler: async (response) => {
+            try {
+              const verification = await villageMartApi.verifyRazorpayPayment({
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+              if (!verification.success) {
+                throw new Error(verification.message || "Razorpay payment verification failed.");
               }
 
               const order = placeOrder({
@@ -236,39 +283,32 @@ export const CheckoutPage: React.FC = () => {
                 razorpayOrderId: response.razorpay_order_id,
                 razorpayPaymentId: response.razorpay_payment_id,
                 backendOrderId,
-                orderNumber: backendOrderNumber,
+                orderNumber: backendOrderNumber || undefined,
               });
-
-              finalizeOrderNotification(order.id, order.total, order.riderName, order.etaMinutes);
+              finalizeOrderNotification(order.id, order.riderName, order.etaMinutes);
               setIsPlacing(false);
               navigate(`/orders?placed=${order.id}`, { replace: true });
+            } catch (error) {
+              setIsPlacing(false);
+              showToast({
+                title: "Payment verification failed",
+                body: error instanceof Error ? error.message : getErrorMessage(error),
+                variant: "error",
+              });
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              setIsPlacing(false);
+              showToast({
+                title: "Payment Cancelled",
+                body: "Razorpay checkout was closed before payment completed.",
+                variant: "warning",
+              });
             },
-            modal: {
-              ondismiss: () => {
-                setIsPlacing(false);
-                showToast({
-                  title: "Payment Cancelled",
-                  body: "Razorpay checkout was closed before payment completed.",
-                  variant: "warning",
-                });
-              },
-            },
-          });
-
-          rzpCheckout.open();
-          return;
-        }
-
-        // Interactive Razorpay Test Gateway Modal when live keys aren't configured yet
-        setGatewaySession({
-          rzpOrderId,
-          amountInPaise,
-          backendOrderId,
-          backendOrderNumber,
-          activeAddress,
-          selectedRail: "UPI",
+          },
         });
-        setIsPlacing(false);
+        rzpCheckout.open();
         return;
       }
 
@@ -279,17 +319,17 @@ export const CheckoutPage: React.FC = () => {
         address: activeAddress,
         paymentStatus: "Pending",
         backendOrderId,
-        orderNumber: backendOrderNumber,
+        orderNumber: backendOrderNumber || undefined,
       });
 
-      finalizeOrderNotification(order.id, order.total, order.riderName, order.etaMinutes);
+      finalizeOrderNotification(order.id, order.riderName, order.etaMinutes);
       setIsPlacing(false);
       navigate(`/orders?placed=${order.id}`, { replace: true });
-    } catch {
+    } catch (error) {
       setIsPlacing(false);
       showToast({
         title: "Checkout Error",
-        body: "Could not complete your order. Please try again.",
+        body: error instanceof Error ? error.message : getErrorMessage(error),
         variant: "error",
       });
     }
@@ -365,15 +405,15 @@ export const CheckoutPage: React.FC = () => {
               )}
 
               {showNewAddressForm && (
-                <form onSubmit={handleSaveAddress} noValidate className="pt-4 border-t border-slate-100 space-y-4">
+                <form onSubmit={(event) => void handleSaveAddress(event)} noValidate className="pt-4 border-t border-slate-100 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <FormSelect
                       name="label"
                       label="Address Label"
                       requiredMark
                       value={addressForm.values.label}
-                      onChange={addressForm.handleChange}
-                      onBlur={addressForm.handleBlur}
+                      onChange={(value) => addressForm.setFieldValue('label', value)}
+                      onBlur={() => addressForm.handleFieldBlur('label')}
                       error={addressForm.errors.label}
                       options={[
                         { label: "Home", value: "Home" },
@@ -450,7 +490,7 @@ export const CheckoutPage: React.FC = () => {
                     />
                   </div>
 
-                  <Button type="submit" size="sm">
+                  <Button type="submit" size="sm" isLoading={isSavingAddress} loadingText="Saving...">
                     Save & Use This Address
                   </Button>
                 </form>
@@ -518,9 +558,8 @@ export const CheckoutPage: React.FC = () => {
 
               {paymentMethod === "razorpay" && (
                 <Alert variant="info" title="Razorpay Secure Checkout">
-                  Clicking Place Order launches Razorpay Checkout (UPI, Cards, Wallets & NetBanking).
-                  {!getRazorpayPublicKey() &&
-                    " Currently in test-preview mode until your Razorpay KeyId & KeySecret are added."}
+                  Place Order opens the official Razorpay Checkout after the API creates a real Razorpay test order.
+                  The API server must have your Razorpay test Key ID and Key Secret configured; no simulated payment is used.
                 </Alert>
               )}
 
@@ -608,119 +647,6 @@ export const CheckoutPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Interactive Razorpay Payment Gateway Modal (shown when live Razorpay keys are not yet configured) */}
-      {gatewaySession && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Razorpay Test Checkout"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white shadow-2xl overflow-hidden border border-slate-200">
-            <div className="bg-slate-900 text-white px-6 py-5 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-lime-400 font-bold">
-                  Razorpay Secure Checkout (Test Mode)
-                </p>
-                <h3 className="text-lg font-black mt-0.5">VillageMart</h3>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Ref: {gatewaySession.rzpOrderId}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-400">Payable</p>
-                <p className="text-2xl font-black text-lime-400">
-                  ₹{(gatewaySession.amountInPaise / 100).toFixed(0)}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <p className="text-xs text-slate-500">
-                Choose a payment method to authorize this Razorpay transaction:
-              </p>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {(["UPI", "Card", "NetBanking", "Wallet"] as const).map((rail) => (
-                  <button
-                    key={rail}
-                    type="button"
-                    onClick={() =>
-                      setGatewaySession((prev) =>
-                        prev ? { ...prev, selectedRail: rail } : null,
-                      )
-                    }
-                    className={`rounded-2xl border px-3 py-3 text-left text-xs font-extrabold transition ${
-                      gatewaySession.selectedRail === rail
-                        ? "border-lime-600 bg-lime-50 text-lime-900"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {rail === "UPI" && "UPI (GPay / PhonePe)"}
-                    {rail === "Card" && "Debit / Credit Card"}
-                    {rail === "NetBanking" && "NetBanking"}
-                    {rail === "Wallet" && "Wallets (Paytm)"}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-                <Button
-                  variant="outline"
-                  fullWidth
-                  onClick={() => {
-                    setGatewaySession(null);
-                    showToast({
-                      title: "Payment Cancelled",
-                      body: "Razorpay checkout was cancelled before payment completed.",
-                      variant: "warning",
-                    });
-                  }}
-                >
-                  Cancel Payment
-                </Button>
-                <Button
-                  fullWidth
-                  onClick={async () => {
-                    const session = gatewaySession;
-                    setGatewaySession(null);
-                    setIsPlacing(true);
-                    const simPayId = `pay_vm_${Math.random().toString(36).slice(2, 12)}`;
-                    if (isAuthenticated && session.backendOrderId) {
-                      try {
-                        await villageMartApi.verifyRazorpayPayment({
-                          razorpayOrderId: session.rzpOrderId,
-                          razorpayPaymentId: simPayId,
-                          razorpaySignature: "simulated_signature",
-                        });
-                      } catch {
-                        // Logged in backend
-                      }
-                    }
-
-                    const order = placeOrder({
-                      paymentMethod: "razorpay",
-                      deliverySlot,
-                      address: session.activeAddress,
-                      paymentStatus: "Paid",
-                      razorpayOrderId: session.rzpOrderId,
-                      razorpayPaymentId: simPayId,
-                      backendOrderId: session.backendOrderId,
-                      orderNumber: session.backendOrderNumber,
-                    });
-
-                    finalizeOrderNotification(order.id, order.total, order.riderName, order.etaMinutes);
-                    setIsPlacing(false);
-                    navigate(`/orders?placed=${order.id}`, { replace: true });
-                  }}
-                >
-                  Authorize ₹{(gatewaySession.amountInPaise / 100).toFixed(0)} ({gatewaySession.selectedRail})
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

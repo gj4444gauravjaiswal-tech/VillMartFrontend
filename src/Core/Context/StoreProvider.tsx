@@ -386,10 +386,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return customHub;
   }, []);
 
-  const addAddress = useCallback((addr: Omit<SavedAddress, 'id'>) => {
+  const addAddress = useCallback((addr: Omit<SavedAddress, 'id'> & { id?: string }) => {
     const created: SavedAddress = {
       ...addr,
-      id: `addr-${Date.now()}`,
+      id: addr.id ?? `addr-${Date.now()}`,
     };
     setAddresses((prev) => [created, ...prev]);
     setSelectedAddressId(created.id);

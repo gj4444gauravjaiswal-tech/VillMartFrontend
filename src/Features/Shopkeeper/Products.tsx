@@ -133,7 +133,7 @@ const Products: React.FC = () => {
               label="Category section"
               requiredMark
               value={form.sectionId}
-              onChange={(e) => set({ sectionId: e.target.value })}
+              onChange={(value) => set({ sectionId: value })}
               options={[
                 { label: 'Select section', value: '' },
                 ...sections.data.map((s) => ({ label: `${s.categoryName ?? ''} / ${s.catSectionTitle}`, value: s.id })),

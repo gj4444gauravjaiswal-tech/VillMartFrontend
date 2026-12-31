@@ -6,6 +6,7 @@ import { getErrorMessage } from '@/Core/Utils/error.util';
 import { Button } from '@/Shared/Components/Button';
 import { Modal } from '@/Shared/Components/Modal';
 import { DataTable, type Column } from '@/Shared/Components/Tables';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 import {
   FilterTabs,
   LoadError,
@@ -121,20 +122,15 @@ export const OrderBoard: React.FC<{
     {
       header: 'Status',
       cell: (o) => (
-        <div className="flex flex-col gap-1.5 min-w-[130px]">
-          <StatusPill status={o.orderStatus} />
-          <select
-            aria-label={`Update status for ${o.orderNumber}`}
+        <div className="min-w-[130px]">
+          <DropdownSelect
+            ariaLabel={`Update status for ${o.orderNumber}`}
             value={o.orderStatus}
-            onChange={(e) => void update(o, e.target.value)}
-            className="eco-panel__control px-2 py-1 text-xs font-bold !bg-lime-50 !border-lime-300 text-lime-900"
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {humanize(s)}
-              </option>
-            ))}
-          </select>
+            onValueChange={(value) => void update(o, value)}
+            options={STATUSES.map((status) => ({ label: humanize(status), value: status }))}
+            size="compact"
+            className="!min-h-[30px] !px-2 !py-1 text-xs font-bold !bg-lime-50 !border-lime-300 text-lime-900"
+          />
         </div>
       ),
     },
@@ -143,19 +139,20 @@ export const OrderBoard: React.FC<{
           {
             header: 'Rider',
             cell: (o: ApiOrderDto) => (
-              <select
-                aria-label={`Assign rider for ${o.orderNumber}`}
+              <DropdownSelect
+                ariaLabel={`Assign rider for ${o.orderNumber}`}
                 value={o.deliveryPartnerId ?? ''}
-                onChange={(e) => e.target.value && void update(o, o.orderStatus, Number(e.target.value))}
-                className="eco-panel__control px-2 py-1 text-xs font-semibold min-w-[145px]"
-              >
-                <option value="">Assign rider…</option>
-                {safeRiders.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.fullName} ({p.vehicleType})
-                  </option>
-                ))}
-              </select>
+                onValueChange={(value) => value && void update(o, o.orderStatus, Number(value))}
+                options={[
+                  { label: 'Assign rider…', value: '' },
+                  ...safeRiders.map((partner) => ({
+                    label: `${partner.fullName} (${partner.vehicleType})`,
+                    value: String(partner.id),
+                  })),
+                ]}
+                size="compact"
+                className="!min-w-[145px]"
+              />
             ),
           },
         ]

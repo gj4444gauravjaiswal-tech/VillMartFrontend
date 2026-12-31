@@ -2,12 +2,16 @@ import React, { useState } from 'react';
 import { IndianRupee, Percent, Save, Wallet } from 'lucide-react';
 import {
   villageMartApi,
+  type AdminCategoryCommissionDto,
   type AdminCommissionLedgerDto,
   type AdminDashboardDto,
+  type CategoryDto,
+  type CategorySectionDto,
 } from '@/Core/Services/villagemart.service';
 import { useNotifications } from '@/Core/Context/NotificationContext';
 import { getErrorMessage } from '@/Core/Utils/error.util';
 import { Button } from '@/Shared/Components/Button';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 import { DataTable, type Column } from '@/Shared/Components/Tables';
 import {
   LoadError,
@@ -37,8 +41,9 @@ const ZERO_DASH: AdminDashboardDto = {
 export const AdminCommissions: React.FC = () => {
   const { showToast } = useNotifications();
   const [search, setSearch] = useState('');
-  const [draftRates, setDraftRates] = useState<Record<number, string>>({});
-  const [savingCatId, setSavingCatId] = useState<number | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
+  const [commissionRate, setCommissionRate] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
   const term = useDebounced(search);
 
   const dashboard = useLoad(
@@ -47,24 +52,82 @@ export const AdminCommissions: React.FC = () => {
   );
   const categoryCommissions = useLoad(
     async () => (await villageMartApi.getCategoryCommissions()) ?? [],
-    [] as Array<{ categoryId: number; categoryName: string; commissionRate: number; isActive: boolean }>,
+    [] as AdminCategoryCommissionDto[],
   );
 
-  const saveRate = async (categoryId: number, currentRate: number) => {
-    const val = Number(draftRates[categoryId] ?? currentRate);
-    if (!Number.isFinite(val) || val < 0 || val > 100) {
+  const categories = useLoad(
+    async () => (await villageMartApi.getCategories()) ?? [],
+    [] as CategoryDto[],
+  );
+  const sections = useLoad(
+    async () => (await villageMartApi.getCategorySections({ pageSize: 100 }))?.data ?? [],
+    [] as CategorySectionDto[],
+  );
+
+  const resolveCategoryId = (category: CategoryDto): number | undefined => {
+    if (typeof category.numericId === 'number' && Number.isInteger(category.numericId) && category.numericId > 0) {
+      return category.numericId;
+    }
+
+    const idAsNumber = Number(category.id);
+    if (Number.isInteger(idAsNumber) && idAsNumber > 0) return idAsNumber;
+
+    const normalizeName = (name?: string | null) => name?.trim().toLocaleLowerCase();
+    const normalizedName = normalizeName(category.categoryName);
+    const matchingSection = sections.data.find(
+      (section) =>
+        section.categoryPublicId === category.id ||
+        (normalizedName && normalizeName(section.categoryName) === normalizedName),
+    );
+    if (matchingSection?.catId && matchingSection.catId > 0) return matchingSection.catId;
+
+    const matchingRule = categoryCommissions.data.find(
+      (rule) => normalizedName && normalizeName(rule.categoryName) === normalizedName,
+    );
+    return matchingRule?.categoryId && matchingRule.categoryId > 0 ? matchingRule.categoryId : undefined;
+  };
+
+  const selectedCategory = categories.data.find((category) => category.id === selectedCategoryId);
+  const selectedNumericCategoryId = selectedCategory ? resolveCategoryId(selectedCategory) : undefined;
+  const selectedRule = categoryCommissions.data.find(
+    (rule) => rule.categoryId === selectedNumericCategoryId,
+  );
+
+  const selectCategory = (publicId: string) => {
+    setSelectedCategoryId(publicId);
+    const category = categories.data.find((item) => item.id === publicId);
+    const numericId = category ? resolveCategoryId(category) : undefined;
+    const existingRate = categoryCommissions.data.find((rule) => rule.categoryId === numericId)?.commissionRate;
+    setCommissionRate(existingRate === undefined ? '' : String(existingRate));
+  };
+
+  const saveRate = async () => {
+    if (!selectedCategory || !selectedNumericCategoryId) {
+      showToast({
+        title: 'Category ID unavailable',
+        body: 'This category could not be matched to the admin category ID. Refresh the category data and try again.',
+        variant: 'error',
+      });
+      return;
+    }
+    const val = Number(commissionRate);
+    if (!commissionRate.trim() || !Number.isFinite(val) || val < 0 || val > 100) {
       showToast({ title: 'Invalid rate', body: 'Commission must be between 0% and 100%.', variant: 'error' });
       return;
     }
-    setSavingCatId(categoryId);
+    setSavingCategory(true);
     try {
-      await villageMartApi.saveCategoryCommission({ categoryId, commissionRate: val });
-      showToast({ title: 'Commission saved', body: `Updated to ${val}%`, variant: 'success' });
+      await villageMartApi.saveCategoryCommission({ categoryId: selectedNumericCategoryId, commissionRate: val });
+      showToast({
+        title: 'Commission saved',
+        body: `${selectedCategory.categoryName}: ${val}%`,
+        variant: 'success',
+      });
       await categoryCommissions.reload();
     } catch (err) {
       showToast({ title: 'Save failed', body: getErrorMessage(err), variant: 'error' });
     } finally {
-      setSavingCatId(null);
+      setSavingCategory(false);
     }
   };
   const ledger = useLoad(
@@ -173,51 +236,98 @@ export const AdminCommissions: React.FC = () => {
       </div>
 
       <LoadError
-        message={ledger.error || dashboard.error}
+        message={ledger.error || dashboard.error || categories.error || sections.error || categoryCommissions.error}
         onRetry={() => {
           void dashboard.reload();
           void ledger.reload();
+          void categories.reload();
+          void sections.reload();
+          void categoryCommissions.reload();
         }}
       />
 
-      <div className="eco-panel__card p-4 space-y-3">
+      <div className="eco-panel__card space-y-4 p-4 sm:p-5">
         <div>
-          <h2 className="text-base font-extrabold text-slate-900">Category-Wise Commission Rules</h2>
-          <p className="text-xs text-slate-500">Set a custom admin commission percentage (%) for each product category.</p>
+          <h2 className="text-base font-extrabold text-slate-900">Set category commission</h2>
+          <p className="text-xs text-slate-500">
+            Choose a product category, enter its admin commission rate, and save the rule.
+          </p>
         </div>
-        {categoryCommissions.data.length === 0 ? (
-          <p className="text-xs text-slate-500">No categories found yet. Add categories first to configure commissions.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {categoryCommissions.data.map((c) => (
-              <div key={c.categoryId} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-900">{c.categoryName}</p>
-                  <p className="text-[11px] text-slate-500">Current: {c.commissionRate}%</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={0.5}
-                    value={draftRates[c.categoryId] ?? String(c.commissionRate)}
-                    onChange={(e) => setDraftRates((p) => ({ ...p, [c.categoryId]: e.target.value }))}
-                    className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900"
-                  />
-                  <span className="text-xs font-semibold text-slate-500">%</span>
-                  <Button
-                    size="sm"
-                    disabled={savingCatId === c.categoryId}
-                    onClick={() => void saveRate(c.categoryId, c.commissionRate)}
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+          <div className="space-y-1.5">
+            <label htmlFor="admin-commission-category" className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+              Product category
+            </label>
+            <DropdownSelect
+              id="admin-commission-category"
+              ariaLabel="Product category"
+              value={selectedCategoryId}
+              onValueChange={selectCategory}
+              placeholder={
+                categories.loading || sections.loading || categoryCommissions.loading
+                  ? 'Loading categories…'
+                  : 'Select a category'
+              }
+              disabled={
+                categories.loading ||
+                sections.loading ||
+                categoryCommissions.loading ||
+                categories.data.length === 0
+              }
+              options={categories.data.map((category) => {
+                const numericId = resolveCategoryId(category);
+                const rule = categoryCommissions.data.find((item) => item.categoryId === numericId);
+                return {
+                  label: rule
+                    ? `${category.categoryName} · ${rule.commissionRate}% current`
+                    : `${category.categoryName}${numericId ? '' : ' · ID unavailable'}`,
+                  value: category.id,
+                };
+              })}
+            />
+            {selectedCategory && !selectedNumericCategoryId && (
+              <p className="text-xs font-medium text-red-600">
+                This category cannot be saved because its numeric API ID could not be matched.
+              </p>
+            )}
           </div>
-        )}
+          <div className="space-y-1.5">
+            <label htmlFor="category-commission-rate" className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+              Commission rate
+            </label>
+            <div className="relative">
+              <input
+                id="category-commission-rate"
+                type="number"
+                min={0}
+                max={100}
+                step={0.1}
+                value={commissionRate}
+                onChange={(event) => setCommissionRate(event.target.value)}
+                placeholder="e.g. 15"
+                disabled={!selectedCategory}
+                className="eco-panel__control w-full px-3 pr-8"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">%</span>
+            </div>
+            {selectedCategory && (
+              <p className="text-[11px] text-slate-500">
+                Current rate: {selectedRule ? `${selectedRule.commissionRate}%` : 'No rule configured'}
+              </p>
+            )}
+          </div>
+          <div className="sm:pt-[1.375rem]">
+            <Button
+              size="md"
+              leftIcon={<Save className="h-4 w-4" />}
+              isLoading={savingCategory}
+              disabled={!selectedCategory || !selectedNumericCategoryId || !commissionRate.trim()}
+              onClick={() => void saveRate()}
+            >
+              Save commission
+            </Button>
+          </div>
+        </div>
       </div>
 
       <div className="eco-panel__card p-2 sm:p-4">

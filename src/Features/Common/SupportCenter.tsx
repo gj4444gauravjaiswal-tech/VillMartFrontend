@@ -5,6 +5,7 @@ import {
   type FaqDto,
   type SupportTicketDto,
 } from '@/Core/Services/marketplace.service';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 
 export function SupportCenter() {
   const [faqs, setFaqs] = useState<FaqDto[]>([]);
@@ -97,28 +98,30 @@ export function SupportCenter() {
           </h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <select
+              <DropdownSelect
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="Order">Order Issue</option>
-                <option value="Delivery">Delivery Issue</option>
-                <option value="Payment">Payment Issue</option>
-                <option value="Return">Return / Refund</option>
-                <option value="Product">Product Quality</option>
-                <option value="General">General</option>
-              </select>
-              <select
+                onValueChange={setCategory}
+                options={[
+                  { label: 'Order Issue', value: 'Order' },
+                  { label: 'Delivery Issue', value: 'Delivery' },
+                  { label: 'Payment Issue', value: 'Payment' },
+                  { label: 'Return / Refund', value: 'Return' },
+                  { label: 'Product Quality', value: 'Product' },
+                  { label: 'General', value: 'General' },
+                ]}
+                ariaLabel="Ticket category"
+              />
+              <DropdownSelect
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as 'Low' | 'Medium' | 'High' | 'Urgent')}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="Low">Low Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="High">High Priority</option>
-                <option value="Urgent">Urgent</option>
-              </select>
+                onValueChange={(value) => setPriority(value as 'Low' | 'Medium' | 'High' | 'Urgent')}
+                options={[
+                  { label: 'Low Priority', value: 'Low' },
+                  { label: 'Medium Priority', value: 'Medium' },
+                  { label: 'High Priority', value: 'High' },
+                  { label: 'Urgent', value: 'Urgent' },
+                ]}
+                ariaLabel="Ticket priority"
+              />
             </div>
             <input
               type="text"

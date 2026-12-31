@@ -1,13 +1,334 @@
-.admin-dashboard {
-  padding: 30px;
+@use "../../../Styles/variables" as *;
 
-  h1 {
-    color: #2563eb;
-    font-size: 32px;
+.eco-admin-dashboard {
+  min-width: 0;
+
+  &__hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 164px;
+    padding: 26px 28px;
+    border: 1px solid rgba(77, 124, 15, 0.2);
+    border-radius: 24px;
+    color: $white;
+    background: linear-gradient(115deg, #365314 0%, #4d7c0f 56%, #65a30d 100%);
+    box-shadow: 0 16px 36px -24px rgba(54, 83, 20, 0.75);
+
+    &::after {
+      position: absolute;
+      z-index: -1;
+      top: -138px;
+      right: 12%;
+      width: 320px;
+      height: 320px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.045);
+      box-shadow: 0 0 0 38px rgba(255, 255, 255, 0.035), 0 0 0 78px rgba(255, 255, 255, 0.025);
+      content: "";
+      pointer-events: none;
+    }
   }
 
-  p {
-    color: #666;
-    margin-top: 15px;
+  &__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #ecfccb;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  &__hero-primary,
+  &__hero-secondary {
+    position: relative;
+    z-index: 1;
+  }
+
+  &__hero-primary {
+    color: #1a2e05;
+    background: #bef264;
+
+    &:hover {
+      background: #d9f99d;
+    }
+  }
+
+  &__hero-secondary {
+    color: $white;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.1);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+  }
+
+  &__metric {
+    display: block;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid $border-color;
+    border-top: 3px solid $eco-green;
+    border-radius: 18px;
+    background: $white;
+    box-shadow: $shadow-sm;
+    transition: $transition;
+
+    &:hover {
+      transform: translateY(-2px);
+      border-color: rgba($eco-green, 0.45);
+      box-shadow: 0 12px 24px -18px rgba($eco-green-dark, 0.8);
+    }
+
+    &.commission { border-top-color: #16a34a; }
+    &.orders { border-top-color: #0d9488; }
+    &.customers { border-top-color: #84cc16; }
+    &.sellers { border-top-color: #a3e635; }
+    &.products { border-top-color: #059669; }
+  }
+
+  &__metric-icon {
+    display: flex;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 13px;
+    color: $eco-green-dark;
+    background: $eco-green-soft;
+  }
+
+  &__panel {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    background: $white;
+    box-shadow: $shadow-sm;
+  }
+
+  &__text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    color: $eco-green-dark;
+    font-size: 0.75rem;
+    font-weight: 800;
+
+    &:hover {
+      color: $eco-green;
+    }
+  }
+
+  &__sales-list {
+    display: grid;
+    gap: 16px;
+    padding-top: 8px;
+  }
+
+  &__bar-track {
+    height: 9px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #f1f5f0;
+  }
+
+  &__bar-fill {
+    height: 100%;
+    min-width: 4px;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #65a30d, #16a34a);
+    transition: width 400ms ease;
+  }
+
+  &__section-icon {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px;
+    color: $eco-green-dark;
+    background: $eco-green-soft;
+  }
+
+  &__activity {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(18px, 4vw, 40px);
+    min-height: 132px;
+    padding: 4px 0 18px;
+  }
+
+  &__donut {
+    display: grid;
+    width: 118px;
+    height: 118px;
+    flex: 0 0 118px;
+    place-items: center;
+    border-radius: 50%;
+  }
+
+  &__donut-center {
+    display: flex;
+    width: 82px;
+    height: 82px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: $white;
+
+    span {
+      color: #0f172a;
+      font-size: 1.35rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    small {
+      margin-top: 5px;
+      color: $muted-color;
+      font-size: 0.6rem;
+      font-weight: 700;
+    }
+  }
+
+  &__legend {
+    display: grid;
+    width: min(100%, 190px);
+    gap: 12px;
+
+    > div {
+      display: grid;
+      grid-template-columns: 9px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      color: #475569;
+      font-size: 0.75rem;
+    }
+
+    strong {
+      color: #0f172a;
+      font-size: 0.8rem;
+    }
+  }
+
+  &__legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #cbd5e1;
+
+    &.is-active {
+      background: $eco-green;
+    }
+  }
+
+  &__delivery-count {
+    grid-column: 1 / -1;
+    grid-template-columns: 16px 1fr auto !important;
+    margin-top: 3px;
+    padding-top: 11px;
+    border-top: 1px solid #f1f5f9;
+    color: $eco-green-dark !important;
+  }
+
+  &__module-heading {
+    margin: 4px 0 9px;
+    color: $muted-color;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  &__module {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border: 1px solid #edf2eb;
+    border-radius: 12px;
+    color: #334155;
+    background: #fbfdf9;
+    font-size: 0.7rem;
+    font-weight: 700;
+    transition: $transition;
+
+    svg {
+      color: $eco-green-dark;
+    }
+
+    &:hover {
+      border-color: #bef264;
+      color: $eco-green-dark;
+      background: #f7fee7;
+    }
+  }
+
+  &__approval {
+    padding: 14px;
+    border: 1px solid #edf2eb;
+    border-radius: 16px;
+    background: #fbfdf9;
+  }
+
+  &__ticket-status {
+    padding: 5px 10px;
+    border: 1px solid #d9f99d;
+    border-radius: 999px;
+    color: $eco-green-dark;
+    background: #f7fee7;
+    font-size: 0.6875rem;
+    font-weight: 800;
+  }
+}
+
+@media (max-width: 640px) {
+  .eco-admin-dashboard {
+    &__hero {
+      padding: 22px 18px;
+    }
+
+    &__panel {
+      padding: 16px;
+    }
+
+    &__metric {
+      padding: 13px;
+    }
+
+    &__activity {
+      justify-content: space-around;
+      gap: 12px;
+    }
+
+    &__donut {
+      width: 100px;
+      height: 100px;
+      flex-basis: 100px;
+    }
+
+    &__donut-center {
+      width: 70px;
+      height: 70px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-admin-dashboard__metric,
+  .eco-admin-dashboard__bar-fill,
+  .eco-admin-dashboard__module {
+    transition: none;
   }
 }

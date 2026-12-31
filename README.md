@@ -7,6 +7,17 @@ Currently, two official plugins are available:
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
 - [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
+## Razorpay test checkout
+
+The checkout uses Razorpay's official `checkout.js`; it opens Razorpay's hosted checkout dialog on the page. A real Razorpay order must be created by the API before that dialog can open.
+
+1. Set `VITE_RAZORPAY_KEY_ID` in the frontend `.env` to your `rzp_test_...` Key ID. This is a public key; never put the Key Secret in a `VITE_` variable.
+2. Configure the same test Key ID and its Key Secret in the API server's `MyAPP.API/appsettings.json` (the server project is not part of this frontend repository).
+3. Confirm `/api/Payment/Create-Razorpay-Order` creates an order through Razorpay and returns `razorpayOrderId`, `amountInPaise`, `currency`, `keyId`, and `isSimulated: false`.
+4. Confirm `/api/Payment/Verify-Razorpay-Payment` validates the Razorpay signature server-side before marking the order paid.
+
+If the API reports a simulated order or payment verification is unavailable, checkout now stops with an error rather than showing a fake payment dialog or marking the order paid.
+
 ## React Compiler
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).

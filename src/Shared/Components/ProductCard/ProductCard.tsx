@@ -4,6 +4,7 @@ import { Heart, Zap, Star, Store } from 'lucide-react';
 import type { Product } from '@/Core/Data/catalog.data';
 import { useStore } from '@/Core/Context/StoreContext';
 import { QuantityStepper } from '@/Shared/Components/QuantityStepper';
+import { DropdownSelect } from '@/Shared/Components/Forms';
 import './ProductCard.scss';
 
 export interface ProductCardProps {
@@ -99,18 +100,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
 
         <div className="flex items-center justify-between gap-2 mt-1.5">
           {product.variants.length > 1 && !compact ? (
-            <select
-              aria-label={`Select pack size for ${product.title}`}
+            <DropdownSelect
+              ariaLabel={`Select pack size for ${product.title}`}
               value={activeVariant?.id}
-              onChange={(e) => setSelectedVariantId(e.target.value)}
-              className="text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg px-2 py-1 border border-slate-200 focus:outline-none focus:border-lime-600 cursor-pointer"
-            >
-              {product.variants.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={setSelectedVariantId}
+              options={product.variants.map((variant) => ({ label: variant.label, value: variant.id }))}
+              size="compact"
+              className="!w-auto max-w-[135px]"
+            />
           ) : (
             <span className="text-xs font-medium text-slate-500">
               {activeVariant?.label ?? product.unit}

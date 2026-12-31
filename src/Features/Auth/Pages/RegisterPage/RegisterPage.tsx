@@ -124,8 +124,8 @@ export const RegisterPage: React.FC = () => {
               name="accountRole"
               label="Register As"
               value={accountRole}
-              onChange={(e) =>
-                setAccountRole(e.target.value as "Customer" | "Shopkeeper" | "DeliveryPartner" | "Service")
+              onChange={(value) =>
+                setAccountRole(value as "Customer" | "Shopkeeper" | "DeliveryPartner" | "Service")
               }
               options={[
                 { label: "Customer (Buy Products)", value: "Customer" },
