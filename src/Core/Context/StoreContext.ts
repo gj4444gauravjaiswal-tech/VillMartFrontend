@@ -6,6 +6,7 @@ export interface CartItem {
   variantId: string;
   variantLabel: string;
   quantity: number;
+  backendVariantId?: number | null;
 }
 
 export interface SavedAddress {
@@ -65,6 +66,13 @@ export interface OrderRecord {
   riderPhone: string;
 }
 
+export type ReorderItem = Pick<OrderRecord['items'][number], 'productId' | 'title' | 'variantLabel' | 'quantity'>;
+
+export interface ReorderResult {
+  addedItems: number;
+  unavailableItems: string[];
+}
+
 export interface StoreContextValue {
   // Live API-backed catalog state
   products: Product[];
@@ -116,7 +124,7 @@ export interface StoreContextValue {
     orderNumber?: string;
   }) => OrderRecord;
   advanceOrderStatus: (orderId: string, explicitStatus?: OrderStatus) => void;
-  reorder: (order: OrderRecord) => void;
+  reorder: (items: ReorderItem[]) => ReorderResult;
   cartSummary: {
     itemCount: number;
     subtotal: number;

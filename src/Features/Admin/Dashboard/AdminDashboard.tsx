@@ -8,6 +8,7 @@ import {
   HeadphonesIcon,
   IndianRupee,
   Layers,
+  Mail,
   PackageCheck,
   Percent,
   ShoppingBag,
@@ -20,6 +21,7 @@ import { villageMartApi, type AdminDashboardDto, type ShopkeeperDto } from '@/Co
 import { portalService, type ReportRow, type SupportTicketRow, unwrapItems } from '@/services/portal.service';
 import { useNotifications } from '@/Core/Context/NotificationContext';
 import { getErrorMessage } from '@/Core/Utils/error.util';
+import { notificationService } from '@/Core/Services/notification.service';
 import { Button } from '@/Shared/Components/Button';
 import { Empty, LoadError, money, useLoad } from '@/Shared/Components/Panel';
 import './AdminDashboard.scss';
@@ -63,6 +65,14 @@ const AdminDashboard: React.FC = () => {
   const tickets = useLoad(
     async () => unwrapItems<SupportTicketRow>((await portalService.getAdminTickets(5)).data?.data),
     [] as SupportTicketRow[],
+  );
+  const gateways = useLoad(
+    () => notificationService.getGatewayStatus(),
+    {
+      email: { configured: false },
+      pushFirebase: { configured: false, mode: '' },
+      sms: { configured: false, provider: 'Disabled', note: 'SMS delivery is disabled.' },
+    },
   );
 
   const s = stats.data;
@@ -209,6 +219,31 @@ const AdminDashboard: React.FC = () => {
           </Link>
         ))}
       </div>
+
+      <section className="eco-admin-dashboard__panel">
+        <div className="flex items-center gap-2 mb-3">
+          <Mail className="w-4 h-4 text-lime-700" />
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">Notification gateways</h2>
+            <p className="text-xs text-slate-500">Email and Firebase status for OTPs and app alerts</p>
+          </div>
+        </div>
+        {gateways.error ? (
+          <p className="text-sm text-rose-700">{gateways.error}</p>
+        ) : (
+          <div className="flex flex-wrap gap-3 text-sm">
+            <span className="rounded-xl bg-slate-50 px-3 py-2">
+              Email: <strong>{gateways.loading ? 'Checking…' : gateways.data.email.configured ? 'Ready' : 'Not configured'}</strong>
+            </span>
+            <span className="rounded-xl bg-slate-50 px-3 py-2">
+              Firebase: <strong>{gateways.loading ? 'Checking…' : gateways.data.pushFirebase.configured ? 'Ready' : 'Not configured'}</strong>
+            </span>
+            <span className="rounded-xl bg-slate-50 px-3 py-2">
+              SMS: <strong>Disabled</strong>
+            </span>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="eco-admin-dashboard__panel lg:col-span-7">

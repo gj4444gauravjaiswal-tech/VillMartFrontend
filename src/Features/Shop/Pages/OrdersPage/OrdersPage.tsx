@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -9,7 +9,7 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { PageHeader } from "@/Shared/Components/Panel";
+import { PageHeader, useLoad } from "@/Shared/Components/Panel";
 import { useAuth } from "@/Core/Context/useAuth";
 import { useStore, type OrderRecord, type OrderStatus } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
@@ -32,7 +32,7 @@ function mapApiOrder(dto: ApiOrderDto): OrderRecord {
     backendOrderId: dto.id,
     createdAt: dto.createdAt,
     status: MAP_API_STATUS[dto.orderStatus] ?? "placed",
-    etaMinutes: dto.etaMinutes || 15,
+    etaMinutes: dto.etaMinutes ?? 0,
     deliverySlot: dto.deliverySlot?.toLowerCase() === "scheduled" ? "scheduled" : "express",
     paymentMethod: dto.paymentMethod?.toLowerCase() === "cod" ? "cod" : "razorpay",
     paymentStatus: dto.paymentStatus === "Paid" ? "Paid" : dto.paymentStatus === "Failed" ? "Failed" : "Pending",
@@ -41,8 +41,8 @@ function mapApiOrder(dto: ApiOrderDto): OrderRecord {
     deliveryFee: dto.deliveryFee,
     handlingFee: 0,
     total: dto.totalAmount,
-    riderName: dto.deliveryPartnerName || "VillageMart Express Rider",
-    riderPhone: dto.deliveryPartnerPhone || "+91 98000 00000",
+    riderName: dto.deliveryPartnerName || "Awaiting rider assignment",
+    riderPhone: dto.deliveryPartnerPhone || "",
     address: {
       id: `addr-${dto.id}`,
       label: "Delivery",
@@ -53,7 +53,7 @@ function mapApiOrder(dto: ApiOrderDto): OrderRecord {
       pincode: dto.shippingPincode,
     },
     items: (dto.items ?? []).map((i) => ({
-    productId: i.productId || i.id,
+    productId: i.productId ?? 0,
     title: i.productTitle,
     brand: "",
     img: i.productImage || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=300&q=80",
@@ -72,62 +72,55 @@ const STATUS_STEPS: Array<{ key: OrderStatus; label: string }> = [
   { key: "delivered", label: "Delivered" },
 ];
 
+interface OrdersLoadResult {
+  userId: number | null;
+  orders: OrderRecord[];
+}
+
 export const OrdersPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const inPanel = useLocation().pathname.startsWith("/user");
   const placedOrderId = searchParams.get("placed");
 
-  const { isAuthenticated } = useAuth();
-  const { orders: localOrders, advanceOrderStatus, reorder } = useStore();
-  const { pushNotification, channels } = useNotifications();
-  const [apiOrders, setApiOrders] = useState<OrderRecord[]>([]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let active = true;
-    villageMartApi
-      .getOrders({ pageNumber: 1, pageSize: 30 })
-      .then((res) => {
-        if (active && res?.data) {
-          setApiOrders(res.data.map(mapApiOrder));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [isAuthenticated]);
+  const { isAuthenticated, user } = useAuth();
+  const { orders: localOrders, reorder } = useStore();
+  const { showToast } = useNotifications();
+  const orderLoad = useLoad(
+    async () => {
+      const userId = user?.id ?? null;
+      if (!isAuthenticated || userId == null) return { userId, orders: [] };
+      const result = await villageMartApi.getOrders({ pageNumber: 1, pageSize: 30 });
+      return { userId, orders: result.data.map(mapApiOrder) };
+    },
+    { userId: null, orders: [] } as OrdersLoadResult,
+    [isAuthenticated, user?.id],
+  );
+  const orderLoadMatchesUser = orderLoad.data.userId === (user?.id ?? null);
+  const ordersLoading = orderLoad.loading || !orderLoadMatchesUser;
+  const ordersError = orderLoadMatchesUser ? orderLoad.error : "";
 
   const orders = useMemo(() => {
+    const apiOrders = orderLoadMatchesUser ? orderLoad.data.orders : [];
     const apiIds = new Set(apiOrders.map((o) => o.id));
     return [...apiOrders, ...localOrders.filter((o) => !apiIds.has(o.id))];
-  }, [apiOrders, localOrders]);
+  }, [localOrders, orderLoad.data.orders, orderLoadMatchesUser]);
 
-  const handleAdvanceStatus = (order: OrderRecord) => {
-    advanceOrderStatus(order.id);
-    const flow: OrderStatus[] = ["placed", "confirmed", "packed", "out_for_delivery", "delivered"];
-    const nextIdx = Math.min(flow.length - 1, flow.indexOf(order.status) + 1);
-    const nextStatus = flow[nextIdx];
-
-    const statusMessages: Record<OrderStatus, string> = {
-      placed: `Order ${order.id} received by VillageMart store.`,
-      confirmed: `Order ${order.id} confirmed by shopkeeper.`,
-      packed: `Order ${order.id} is packed and ready for rider pickup!`,
-      out_for_delivery: `${order.riderName} picked up order ${order.id} — arriving shortly!`,
-      delivered: `Order ${order.id} delivered! Enjoy your VillageMart order.`,
-      cancelled: `Order ${order.id} was cancelled.`,
-    };
-
-    pushNotification(
-      {
-        title: `Order ${order.id} Update`,
-        body: statusMessages[nextStatus],
-        channel: channels.webPush ? "web" : "app",
-        category: "order",
-        link: "/orders",
-      },
-      "success",
-    );
+  const handleReorder = (order: OrderRecord) => {
+    const result = reorder(order.items);
+    if (result.addedItems > 0) {
+      showToast({
+        title: "Added to cart",
+        body: `${result.addedItems} product${result.addedItems === 1 ? "" : " types"} added from this order.`,
+        variant: "success",
+      });
+    }
+    if (result.unavailableItems.length > 0) {
+      showToast({
+        title: "Some products unavailable",
+        body: result.unavailableItems.join(", "),
+        variant: "warning",
+      });
+    }
   };
 
   return (
@@ -150,7 +143,27 @@ export const OrdersPage: React.FC = () => {
           </Alert>
         )}
 
-        {orders.length === 0 ? (
+        {ordersError && (
+          <Alert
+            variant="error"
+            title="Orders could not be loaded"
+            action={
+              <Button size="sm" variant="outline" onClick={() => void orderLoad.reload()}>
+                Try again
+              </Button>
+            }
+          >
+            {ordersError}
+          </Alert>
+        )}
+
+        {ordersLoading && orders.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            Loading your orders…
+          </div>
+        ) : ordersError && orders.length === 0 ? (
+          null
+        ) : orders.length === 0 ? (
           <EmptyState
             icon={<Package className="w-8 h-8" />}
             title="No orders placed yet"
@@ -187,7 +200,9 @@ export const OrdersPage: React.FC = () => {
                         >
                           {order.status === "delivered"
                             ? "DELIVERED"
-                            : `ETA ${order.etaMinutes} MINS`}
+                            : order.etaMinutes > 0
+                              ? `ETA ${order.etaMinutes} MINS`
+                              : order.status.replaceAll("_", " ").toUpperCase()}
                         </Badge>
                         <Badge variant={order.paymentStatus === "Paid" ? "emerald" : "amber"}>
                           {order.paymentMethod.toUpperCase()} • {order.paymentStatus}
@@ -265,15 +280,6 @@ export const OrdersPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {order.status !== "delivered" && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => handleAdvanceStatus(order)}
-                        >
-                          Simulate Next Step
-                        </Button>
-                      )}
                     </div>
                   </div>
 
@@ -303,7 +309,7 @@ export const OrdersPage: React.FC = () => {
                       size="sm"
                       variant="secondary"
                       leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                      onClick={() => reorder(order)}
+                      onClick={() => handleReorder(order)}
                       className="shrink-0"
                     >
                       Reorder Basket

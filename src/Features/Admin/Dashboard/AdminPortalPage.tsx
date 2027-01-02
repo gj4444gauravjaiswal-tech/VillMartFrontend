@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
-  CheckCircle2,
   ClipboardList,
   CreditCard,
   HeadphonesIcon,
@@ -10,14 +9,12 @@ import {
   Store,
   Truck,
   Users,
-  XCircle,
 } from 'lucide-react';
 import { getErrorMessage } from '@/Core/Utils/error.util';
 import {
   Alert,
   Badge,
   Button,
-  ConfirmDialog,
   DataTable,
   FormField,
   Modal,
@@ -28,7 +25,6 @@ import {
   deliveryModeLabel,
   portalService,
   type AdminDashboardSummary,
-  type AdminShopRow,
   type ReportRow,
   type SellerOrderRow,
   type SettlementRow,
@@ -39,6 +35,7 @@ import {
 } from '@/services/portal.service';
 import { DropdownSelect } from '@/Shared/Components/Forms';
 import { AdminBarChart, AdminDonutChart, type AdminChartItem } from '@/Features/Admin/AdminCharts';
+import ManageShopkeepers from '@/Features/Admin/ManageShopkeepers/ManageShopkeepers';
 
 type AdminTab = 'overview' | 'shops' | 'orders' | 'settlements' | 'tickets' | 'reports';
 
@@ -89,7 +86,6 @@ const formatCurrency = (value: number) =>
 export function AdminPortalPage() {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
-  const [shops, setShops] = useState<AdminShopRow[]>([]);
   const [orders, setOrders] = useState<SellerOrderRow[]>([]);
   const [settlements, setSettlements] = useState<SettlementRow[]>([]);
   const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
@@ -98,9 +94,6 @@ export function AdminPortalPage() {
   const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
-  // Modals
-  const [selectedShop, setSelectedShop] = useState<AdminShopRow | null>(null);
-  const [shopAction, setShopAction] = useState<'approve' | 'reject' | null>(null);
   const [releaseModal, setReleaseModal] = useState<SettlementRow | null>(null);
   const [txRef, setTxRef] = useState('');
   const [txError, setTxError] = useState('');
@@ -110,9 +103,8 @@ export function AdminPortalPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [sumRes, shopRes, ordRes, setRes, tktRes, repRes] = await Promise.allSettled([
+      const [sumRes, ordRes, setRes, tktRes, repRes] = await Promise.allSettled([
         portalService.getAdminDashboard(),
-        portalService.getAdminShops(),
         portalService.getAdminOrders(),
         portalService.getAdminSettlements(),
         portalService.getAdminTickets(),
@@ -126,8 +118,6 @@ export function AdminPortalPage() {
         if (!nextSummary) failures.push('dashboard metrics');
       } else failures.push('dashboard metrics');
 
-      if (shopRes.status === 'fulfilled') setShops(unwrapPage<AdminShopRow>(shopRes.value.data).items);
-      else failures.push('shops');
       if (ordRes.status === 'fulfilled') setOrders(unwrapPage<SellerOrderRow>(ordRes.value.data).items);
       else failures.push('orders');
       if (setRes.status === 'fulfilled') setSettlements(unwrapPage<SettlementRow>(setRes.value.data).items);
@@ -155,27 +145,6 @@ export function AdminPortalPage() {
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
-
-  const handleConfirmShopAction = async () => {
-    if (!selectedShop || !shopAction) return;
-    try {
-      await portalService.updateShopStatus(selectedShop.shopkeeperId, {
-        isApproved: shopAction === 'approve',
-        isOpen: shopAction === 'approve',
-        deliveryMode: selectedShop.deliveryMode,
-        reason: shopAction === 'approve' ? 'Approved by Admin' : 'Rejected by Admin',
-      });
-      setAlert({
-        type: 'success',
-        message: `${selectedShop.shopName} ${shopAction === 'approve' ? 'approved' : 'rejected'}.`,
-      });
-      setSelectedShop(null);
-      setShopAction(null);
-      void loadAll();
-    } catch {
-      setAlert({ type: 'error', message: 'Could not update shop status.' });
-    }
-  };
 
   const handleReleaseSettlement = async () => {
     if (!releaseModal) return;
@@ -206,30 +175,6 @@ export function AdminPortalPage() {
       setAlert({ type: 'error', message: 'Failed to update ticket status.' });
     }
   };
-
-  const shopCols: DataTableColumn<AdminShopRow>[] = [
-    { key: 'shopName', header: 'Shop', sortable: true, sortAccessor: (r) => r.shopName, render: (r) => <div><p className="font-semibold text-slate-900">{r.shopName}</p><p className="text-xs text-slate-500">{r.ownerName}</p></div> },
-    { key: 'contact', header: 'Contact', render: (r) => <div className="text-xs"><p>{r.email || '—'}</p><p className="text-slate-500">{r.phone || '—'}</p></div> },
-    { key: 'delivery', header: 'Delivery Mode', sortable: true, sortAccessor: (r) => r.deliveryMode, render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="green" /> },
-    { key: 'radius', header: 'Radius', sortable: true, sortAccessor: (r) => r.deliveryRadiusKm, render: (r) => `${r.deliveryRadiusKm} km` },
-    { key: 'status', header: 'Status', sortable: true, sortAccessor: (r) => r.isApproved ? 1 : 0, render: (r) => <Badge label={r.isApproved ? 'Approved' : 'Pending'} /> },
-    {
-      key: 'actions',
-      header: 'Actions',
-      render: (r) => (
-        <div className="flex gap-1.5">
-          {!r.isApproved && (
-            <Button size="sm" variant="success" icon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => { setSelectedShop(r); setShopAction('approve'); }}>
-              Approve
-            </Button>
-          )}
-          <Button size="sm" variant="danger" icon={<XCircle className="h-3.5 w-3.5" />} onClick={() => { setSelectedShop(r); setShopAction('reject'); }}>
-            {r.isApproved ? 'Suspend' : 'Reject'}
-          </Button>
-        </div>
-      ),
-    },
-  ];
 
   const orderCols: DataTableColumn<SellerOrderRow>[] = [
     { key: 'num', header: 'Sub-Order #', sortable: true, sortAccessor: (r) => r.sellerOrderNumber, render: (r) => <span className="font-semibold text-slate-900">{r.sellerOrderNumber}</span> },
@@ -290,7 +235,7 @@ export function AdminPortalPage() {
   const orderStatusCounts = groupCounts(orders, (order) => order.orderStatus || 'Unknown');
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-6">
       <div className="flex flex-col gap-3 rounded-3xl border border-emerald-100 bg-gradient-to-r from-lime-50 via-white to-emerald-50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-lime-950">VillMart Admin Console</h1>
@@ -370,34 +315,26 @@ export function AdminPortalPage() {
         </>
       )}
 
-      {tab === 'shops' && <DataTable data={shops} columns={shopCols} rowKey={(r) => r.shopkeeperId} loading={loading} searchPlaceholder="Search shops, owners, email..." />}
-      {tab === 'orders' && <DataTable data={orders} columns={orderCols} rowKey={(r) => r.sellerOrderId} loading={loading} searchPlaceholder="Search sub-order #, shop, status..." />}
-      {tab === 'settlements' && <DataTable data={settlements} columns={settlementCols} rowKey={(r) => r.id} loading={loading} searchPlaceholder="Search seller or status..." />}
-      {tab === 'tickets' && <DataTable data={tickets} columns={ticketCols} rowKey={(r) => r.id} loading={loading} searchPlaceholder="Search ticket #, category, subject..." />}
-      {tab === 'reports' && (
-        <DataTable
-          data={reports}
-          rowKey={(r) => r.label}
-          loading={loading}
-          searchPlaceholder="Filter report rows..."
-          columns={[
-            { key: 'label', header: 'Seller / Shop', sortable: true, sortAccessor: (r) => r.label, render: (r) => <span className="font-semibold">{r.label}</span> },
-            { key: 'count', header: 'Orders', sortable: true, sortAccessor: (r) => r.orderCount, render: (r) => r.orderCount },
-            { key: 'gross', header: 'Gross Sales', sortable: true, sortAccessor: (r) => r.grossSales, render: (r) => `₹${Number(r.grossSales).toFixed(2)}` },
-            { key: 'net', header: 'Est. Seller Net', sortable: true, sortAccessor: (r) => r.netAmount, render: (r) => <span className="text-emerald-700 font-semibold">₹{Number(r.netAmount).toFixed(2)}</span> },
-          ]}
-        />
-      )}
-
-      <ConfirmDialog
-        open={Boolean(selectedShop && shopAction)}
-        title={shopAction === 'approve' ? 'Approve Shop' : 'Suspend / Reject Shop'}
-        message={`Are you sure you want to ${shopAction} "${selectedShop?.shopName}"? This action will be recorded in the audit log.`}
-        confirmText={shopAction === 'approve' ? 'Approve' : 'Confirm'}
-        danger={shopAction === 'reject'}
-        onConfirm={handleConfirmShopAction}
-        onCancel={() => { setSelectedShop(null); setShopAction(null); }}
-      />
+      <div className="w-full min-w-0">
+        {tab === 'shops' && <ManageShopkeepers />}
+        {tab === 'orders' && <DataTable data={orders} columns={orderCols} rowKey={(r) => r.sellerOrderId} loading={loading} searchPlaceholder="Search sub-order #, shop, status..." />}
+        {tab === 'settlements' && <DataTable data={settlements} columns={settlementCols} rowKey={(r) => r.id} loading={loading} searchPlaceholder="Search seller or status..." />}
+        {tab === 'tickets' && <DataTable data={tickets} columns={ticketCols} rowKey={(r) => r.id} loading={loading} searchPlaceholder="Search ticket #, category, subject..." />}
+        {tab === 'reports' && (
+          <DataTable
+            data={reports}
+            rowKey={(r) => r.label}
+            loading={loading}
+            searchPlaceholder="Filter report rows..."
+            columns={[
+              { key: 'label', header: 'Seller / Shop', sortable: true, sortAccessor: (r) => r.label, render: (r) => <span className="font-semibold">{r.label}</span> },
+              { key: 'count', header: 'Orders', sortable: true, sortAccessor: (r) => r.orderCount, render: (r) => r.orderCount },
+              { key: 'gross', header: 'Gross Sales', sortable: true, sortAccessor: (r) => r.grossSales, render: (r) => `₹${Number(r.grossSales).toFixed(2)}` },
+              { key: 'net', header: 'Est. Seller Net', sortable: true, sortAccessor: (r) => r.netAmount, render: (r) => <span className="text-emerald-700 font-semibold">₹{Number(r.netAmount).toFixed(2)}</span> },
+            ]}
+          />
+        )}
+      </div>
 
       <Modal
         open={Boolean(releaseModal)}

@@ -177,7 +177,7 @@ export const ManageShopkeepers: React.FC = () => {
   ];
 
   return (
-    <>
+    <div className="w-full min-w-0 space-y-4">
       <PageHeader
         icon={<Store className="w-5 h-5" />}
         title="Shopkeepers & Vendors"
@@ -341,7 +341,7 @@ export const ManageShopkeepers: React.FC = () => {
         onCancel={() => setRemoving(null)}
         onConfirm={remove}
       />
-    </>
+    </div>
   );
 };
 

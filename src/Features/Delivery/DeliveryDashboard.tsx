@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock3,
   IndianRupee,
   MapPin,
+  Navigation,
   PackageCheck,
   Power,
   RefreshCw,
+  Star,
+  TrendingUp,
   Truck,
   XCircle,
 } from 'lucide-react';
@@ -15,9 +18,8 @@ import { useNotifications } from '@/Core/Context/NotificationContext';
 import {
   deliveryModeLabel,
   portalService,
-  type DeliveryEarnings,
+  type DeliveryDashboardSummary,
   type DeliveryJobRow,
-  type DeliveryProfile,
   unwrapItems,
 } from '@/services/portal.service';
 import { getErrorMessage } from '@/Core/Utils/error.util';
@@ -25,63 +27,90 @@ import { Button } from '@/Shared/Components/Button';
 import { FormField, Modal } from '@/components';
 import { Empty, LoadError, money } from '@/Shared/Components/Panel';
 
+type OrderTab =
+  | 'Pending'
+  | 'Accepted'
+  | 'PickedUp'
+  | 'OutForDelivery'
+  | 'Delivered'
+  | 'Failed'
+  | 'Cancelled';
+
+const TABS: { id: OrderTab; label: string }[] = [
+  { id: 'Pending', label: 'New' },
+  { id: 'Accepted', label: 'Accepted' },
+  { id: 'PickedUp', label: 'Picked Up' },
+  { id: 'OutForDelivery', label: 'Out for Delivery' },
+  { id: 'Delivered', label: 'Delivered' },
+  { id: 'Failed', label: 'Failed' },
+  { id: 'Cancelled', label: 'Cancelled' },
+];
+
 export const DeliveryDashboard: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useNotifications();
-  const [profile, setProfile] = useState<DeliveryProfile | null>(null);
+  const [summary, setSummary] = useState<DeliveryDashboardSummary | null>(null);
   const [isOnline, setIsOnline] = useState(true);
-  const [availableJobs, setAvailableJobs] = useState<DeliveryJobRow[]>([]);
   const [assignments, setAssignments] = useState<DeliveryJobRow[]>([]);
-  const [earnings, setEarnings] = useState<DeliveryEarnings | null>(null);
-  const [activeTab, setActiveTab] = useState<'available' | 'active'>('active');
+  const [activeTab, setActiveTab] = useState<OrderTab>('Pending');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  // Modals
+  // Workflow Modals
   const [otpJob, setOtpJob] = useState<DeliveryJobRow | null>(null);
   const [otpCode, setOtpCode] = useState('');
   const [receivedBy, setReceivedBy] = useState('');
   const [failJob, setFailJob] = useState<DeliveryJobRow | null>(null);
   const [failReason, setFailReason] = useState('');
+  const [rejectJob, setRejectJob] = useState<DeliveryJobRow | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [formError, setFormError] = useState('');
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const [profRes, availRes, assignRes, earnRes] = await Promise.allSettled([
-        portalService.getDeliveryProfile(),
-        portalService.getAvailableDeliveryJobs(50),
-        portalService.getDeliveryAssignments(undefined, 50),
-        portalService.getDeliveryEarnings(),
+      const [dashRes, assignRes] = await Promise.allSettled([
+        portalService.getDeliveryDashboard(),
+        portalService.getDeliveryAssignments(undefined, 100),
       ]);
 
-      if (profRes.status === 'fulfilled' && profRes.value.data?.data) {
-        setProfile(profRes.value.data.data);
-        setIsOnline(Boolean(profRes.value.data.data.isAvailable ?? true));
-      }
-      if (availRes.status === 'fulfilled') {
-        setAvailableJobs(unwrapItems<DeliveryJobRow>(availRes.value.data?.data));
+      if (dashRes.status === 'fulfilled' && dashRes.value.data?.data) {
+        setSummary(dashRes.value.data.data);
+        setIsOnline(Boolean(dashRes.value.data.data.isAvailable));
       }
       if (assignRes.status === 'fulfilled') {
         setAssignments(unwrapItems<DeliveryJobRow>(assignRes.value.data?.data));
-      }
-      if (earnRes.status === 'fulfilled' && earnRes.value.data?.data) {
-        setEarnings(earnRes.value.data.data);
       }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
       void loadAll();
     }, 0);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [loadAll]);
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    TABS.forEach((t) => {
+      counts[t.id] = 0;
+    });
+    assignments.forEach((a) => {
+      counts[a.assignmentStatus] = (counts[a.assignmentStatus] ?? 0) + 1;
+    });
+    return counts;
+  }, [assignments]);
+
+  const filtered = useMemo(
+    () => assignments.filter((a) => a.assignmentStatus === activeTab),
+    [assignments, activeTab],
+  );
 
   const toggleAvailability = async () => {
     const next = !isOnline;
@@ -90,7 +119,7 @@ export const DeliveryDashboard: React.FC = () => {
       setIsOnline(next);
       showToast({
         title: next ? 'You are now Online' : 'You are now Offline',
-        body: next ? 'You can accept new nearby delivery requests.' : 'New assignments paused.',
+        body: next ? 'Ready to receive new delivery assignments.' : 'New assignments paused.',
         variant: next ? 'success' : 'info',
       });
     } catch (err) {
@@ -98,7 +127,7 @@ export const DeliveryDashboard: React.FC = () => {
     }
   };
 
-  const handleAction = async (fn: () => Promise<unknown>, successMsg: string) => {
+  const runAction = async (fn: () => Promise<unknown>, successMsg: string) => {
     try {
       await fn();
       showToast({ title: 'Updated', body: successMsg, variant: 'success' });
@@ -110,13 +139,21 @@ export const DeliveryDashboard: React.FC = () => {
 
   const submitOtp = async () => {
     if (!otpJob) return;
-    if (otpCode.trim().length < 4) {
-      setFormError('Enter a valid 4+ digit customer OTP.');
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setFormError('Enter the 6-digit customer OTP sent by email or Firebase.');
       return;
     }
     try {
-      await portalService.verifyDeliveryOtp(otpJob.assignmentId, otpCode.trim(), receivedBy.trim() || undefined);
-      showToast({ title: 'Delivered!', body: `Order ${otpJob.sellerOrderNumber} completed.`, variant: 'success' });
+      await portalService.verifyDeliveryOtp(
+        otpJob.assignmentId,
+        otpCode.trim(),
+        receivedBy.trim() || undefined,
+      );
+      showToast({
+        title: 'Delivered!',
+        body: `Order ${otpJob.sellerOrderNumber} verified and completed.`,
+        variant: 'success',
+      });
       setOtpJob(null);
       setOtpCode('');
       setReceivedBy('');
@@ -127,15 +164,31 @@ export const DeliveryDashboard: React.FC = () => {
     }
   };
 
+  const submitReject = async () => {
+    if (!rejectJob || !rejectReason.trim()) {
+      setFormError('Please provide a rejection reason.');
+      return;
+    }
+    try {
+      await portalService.rejectDeliveryJob(rejectJob.assignmentId, rejectReason.trim());
+      showToast({ title: 'Rejected', body: 'Assignment returned to dispatch queue.', variant: 'info' });
+      setRejectJob(null);
+      setRejectReason('');
+      setFormError('');
+      await loadAll();
+    } catch (err) {
+      setFormError(getErrorMessage(err));
+    }
+  };
+
   const submitFail = async () => {
-    if (!failJob) return;
-    if (!failReason.trim()) {
-      setFormError('Please provide a failure reason.');
+    if (!failJob || !failReason.trim()) {
+      setFormError('Please provide a delivery issue reason.');
       return;
     }
     try {
       await portalService.failDelivery(failJob.assignmentId, failReason.trim());
-      showToast({ title: 'Exception recorded', body: 'Admin notified.', variant: 'warning' });
+      showToast({ title: 'Exception recorded', body: 'Admin support notified.', variant: 'warning' });
       setFailJob(null);
       setFailReason('');
       setFormError('');
@@ -145,26 +198,25 @@ export const DeliveryDashboard: React.FC = () => {
     }
   };
 
-  const list = activeTab === 'available' ? availableJobs : assignments;
-
   return (
     <div className="space-y-5">
-      {/* Purple Dispatch Header (MultiDelivery-inspired) */}
-      <div className="rounded-3xl bg-gradient-to-r from-violet-700 via-purple-700 to-indigo-700 text-white p-6 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header with Live Online/Offline Toggle */}
+      <div className="rounded-3xl bg-gradient-to-r from-lime-700 via-emerald-700 to-green-700 text-white p-5 sm:p-6 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
-            <Truck className="w-3.5 h-3.5" /> MultiDelivery Partner Hub
+            <Truck className="w-3.5 h-3.5" /> VillMart Delivery Partner
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
-            {profile?.fullName || user?.fullName || 'Delivery Partner'}
+            {summary?.fullName || user?.fullName || 'Delivery Partner'}
           </h1>
-          <p className="text-sm text-purple-100 mt-1">
-            {profile?.vehicleType ? `${profile.vehicleType} • ` : ''}
-            {profile?.vehicleNumber || 'Accept jobs, verify OTP, and track earnings live.'}
+          <p className="text-xs sm:text-sm text-lime-100 mt-1">
+            {summary?.vehicleType || 'Two-Wheeler'}
+            {summary?.vehicleNumber ? ` • ${summary.vehicleNumber}` : ''} •{' '}
+            {summary?.isVerified ? 'Verified Partner ✓' : 'Verification Pending'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => void toggleAvailability()}
@@ -175,7 +227,7 @@ export const DeliveryDashboard: React.FC = () => {
             }`}
           >
             <Power className="w-4 h-4" />
-            {isOnline ? 'Online • Go Offline' : 'Offline • Go Online'}
+            {isOnline ? 'ONLINE • Go Offline' : 'OFFLINE • Go Online'}
           </button>
           <Button
             size="sm"
@@ -188,79 +240,169 @@ export const DeliveryDashboard: React.FC = () => {
         </div>
       </div>
 
-      <LoadError message={error ?? ''} onRetry={() => void loadAll()} />
+      <LoadError message={error} onRetry={() => void loadAll()} />
 
-      {/* Main Split: Job Cards + Dispatch Zone Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-2xs space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab('active')}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-                activeTab === 'active'
-                  ? 'bg-violet-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              My Assignments ({assignments.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('available')}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-                activeTab === 'available'
-                  ? 'bg-violet-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              Available Jobs ({availableJobs.length})
-            </button>
+      {/* Top 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Assigned Orders</p>
+          <p className="text-2xl font-extrabold text-slate-900 mt-1">
+            {loading ? '…' : summary?.totalAssigned ?? assignments.length}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {summary?.newAssignments ?? tabCounts.Pending ?? 0} new waiting
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Completed</p>
+          <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+            {loading ? '…' : summary?.completedDeliveries ?? tabCounts.Delivered ?? 0}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {summary?.todayCompleted ?? 0} delivered today
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">Active / Pending</p>
+          <p className="text-2xl font-extrabold text-amber-600 mt-1">
+            {loading ? '…' : summary?.activeDeliveries ?? 0}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">In pickup or transit</p>
+        </div>
+
+        <div className="bg-gradient-to-br from-lime-600 to-emerald-600 text-white rounded-2xl p-4 shadow-md">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-lime-100">Today&apos;s Earnings</p>
+          <p className="text-2xl font-extrabold mt-1">
+            {loading ? '…' : money(summary?.todayEarnings ?? 0)}
+          </p>
+          <p className="text-[11px] text-lime-100 mt-0.5">
+            Weekly {money(summary?.weeklyEarnings ?? 0)}
+          </p>
+        </div>
+      </div>
+
+      {/* Performance Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="bg-white rounded-2xl border border-slate-100 px-4 py-3 flex items-center gap-3 shadow-2xs">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <TrendingUp className="w-5 h-5" />
           </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Success Rate</p>
+            <p className="text-base font-extrabold text-slate-900">{summary?.successRate ?? 100}%</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-100 px-4 py-3 flex items-center gap-3 shadow-2xs">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
+            <Star className="w-5 h-5 fill-amber-400" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Customer Rating</p>
+            <p className="text-base font-extrabold text-slate-900">
+              {Number(summary?.rating ?? 5).toFixed(1)} / 5.0
+            </p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-100 px-4 py-3 flex items-center gap-3 shadow-2xs">
+          <div className="w-10 h-10 rounded-xl bg-lime-50 text-lime-600 flex items-center justify-center">
+            <IndianRupee className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Monthly Earnings</p>
+            <p className="text-base font-extrabold text-slate-900">
+              {money(summary?.monthlyEarnings ?? 0)}
+            </p>
+          </div>
+        </div>
+      </div>
 
-          {loading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="h-24 rounded-2xl bg-slate-100 animate-pulse" />
-              ))}
-            </div>
-          ) : list.length === 0 ? (
-            <Empty
-              title={activeTab === 'available' ? 'No new jobs available' : 'No active assignments'}
-              hint="New nearby deliveries will appear here as soon as sellers pack orders."
-            />
-          ) : (
-            <div className="space-y-3">
-              {list.map((job) => (
-                <div
-                  key={job.assignmentId}
-                  className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-violet-200 transition"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-extrabold text-slate-900">
-                        {job.sellerOrderNumber}
-                      </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
-                        {job.assignmentStatus}
-                      </span>
-                    </div>
-                    <p className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                      {job.shopName} • {job.distanceKm} km • {deliveryModeLabel(job.deliveryMode)}
-                    </p>
-                    <p className="text-xs font-extrabold text-emerald-700">
-                      Payout: {money(job.deliveryFee)}
-                    </p>
+      {/* Tabbed Order Management */}
+      <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex gap-2 overflow-x-auto pb-2 border-b border-slate-100">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                activeTab === t.id
+                  ? 'bg-lime-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t.label} ({tabCounts[t.id] ?? 0})
+            </button>
+          ))}
+        </div>
+
+        {loading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-24 rounded-2xl bg-slate-100 animate-pulse" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <Empty
+            title={`No ${activeTab.toLowerCase()} deliveries`}
+            hint="Orders in this stage will appear here automatically."
+          />
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((job) => (
+              <div
+                key={job.assignmentId}
+                className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-lime-200 transition"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">
+                      {job.sellerOrderNumber}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-100 text-lime-700">
+                      {job.assignmentStatus}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                      {deliveryModeLabel(job.deliveryMode)}
+                    </span>
                   </div>
+                  <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-lime-600 shrink-0" />
+                    <span>
+                      Pickup: <strong>{job.shopName}</strong> • {job.distanceKm} km
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="font-extrabold text-emerald-700">
+                      Payout: {money(job.deliveryFee)}
+                    </span>
+                    <span className="text-slate-500 flex items-center gap-1">
+                      <Clock3 className="w-3.5 h-3.5" />
+                      Assigned {new Date(job.assignedAt).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
 
-                  <div className="flex flex-wrap gap-1.5 shrink-0">
-                    {job.assignmentStatus === 'Pending' && (
+                {/* Strict OTP-gated workflow actions */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.shopName)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-lime-400 hover:text-lime-700 transition"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    Navigate
+                  </a>
+
+                  {job.assignmentStatus === 'Pending' && (
+                    <>
                       <Button
                         size="xs"
                         leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
                         onClick={() =>
-                          void handleAction(
+                          void runAction(
                             () => portalService.acceptDeliveryJob(job.assignmentId),
                             `Accepted ${job.sellerOrderNumber}`,
                           )
@@ -268,105 +410,94 @@ export const DeliveryDashboard: React.FC = () => {
                       >
                         Accept
                       </Button>
-                    )}
-                    {job.assignmentStatus === 'Accepted' && (
                       <Button
                         size="xs"
-                        leftIcon={<PackageCheck className="w-3.5 h-3.5" />}
+                        variant="outline"
+                        leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          setRejectJob(job);
+                          setFormError('');
+                        }}
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  )}
+
+                  {job.assignmentStatus === 'Accepted' && (
+                    <Button
+                      size="xs"
+                      leftIcon={<PackageCheck className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        void runAction(
+                          () => portalService.pickupDelivery(job.assignmentId),
+                          `Picked up ${job.sellerOrderNumber}`,
+                        )
+                      }
+                    >
+                      Confirm Pickup
+                    </Button>
+                  )}
+
+                  {job.assignmentStatus === 'PickedUp' && (
+                    <>
+                      <Button
+                        size="xs"
+                        leftIcon={<Truck className="w-3.5 h-3.5" />}
                         onClick={() =>
-                          void handleAction(
-                            () => portalService.pickupDelivery(job.assignmentId),
-                            `Pickup confirmed for ${job.sellerOrderNumber}`,
+                          void runAction(
+                            () => portalService.startDelivery(job.assignmentId),
+                            `${job.sellerOrderNumber} is now Out for Delivery`,
                           )
                         }
                       >
-                        Pick Up
+                        Out for Delivery
                       </Button>
-                    )}
-                    {job.assignmentStatus === 'PickedUp' && (
-                      <>
-                        <Button
-                          size="xs"
-                          onClick={() => {
-                            setOtpJob(job);
-                            setFormError('');
-                          }}
-                        >
-                          Verify OTP
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          leftIcon={<XCircle className="w-3.5 h-3.5" />}
-                          onClick={() => {
-                            setFailJob(job);
-                            setFormError('');
-                          }}
-                        >
-                          Issue
-                        </Button>
-                      </>
-                    )}
-                  </div>
+                    </>
+                  )}
+
+                  {job.assignmentStatus === 'OutForDelivery' && (
+                    <>
+                      <Button
+                        size="xs"
+                        leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          setOtpJob(job);
+                          setFormError('');
+                        }}
+                      >
+                        Verify Delivery OTP
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          setFailJob(job);
+                          setFormError('');
+                        }}
+                      >
+                        Issue
+                      </Button>
+                    </>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Live Dispatch Summary Panel */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <h2 className="text-base font-extrabold text-slate-900">Dispatch Status</h2>
-            <div className="rounded-2xl bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-100 p-5 text-center space-y-2">
-              <div className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
-                <Truck className="w-6 h-6" />
               </div>
-              <p className="text-sm font-extrabold text-slate-900">
-                {isOnline ? 'Active & Receiving Orders' : 'Paused — Offline'}
-              </p>
-              <p className="text-xs text-slate-600">
-                {availableJobs.length} available jobs nearby • {assignments.length} assigned to you
-              </p>
-            </div>
+            ))}
           </div>
-
-          {/* Bottom KPI Strip matching reference */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-violet-50 p-3 text-center">
-              <Clock3 className="w-4 h-4 mx-auto text-violet-600" />
-              <p className="text-lg font-extrabold text-slate-900 mt-1">
-                {earnings?.activeDeliveries ?? 0}
-              </p>
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Active</p>
-            </div>
-            <div className="rounded-2xl bg-emerald-50 p-3 text-center">
-              <CheckCircle2 className="w-4 h-4 mx-auto text-emerald-600" />
-              <p className="text-lg font-extrabold text-slate-900 mt-1">
-                {earnings?.completedDeliveries ?? 0}
-              </p>
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Done</p>
-            </div>
-            <div className="rounded-2xl bg-amber-50 p-3 text-center">
-              <IndianRupee className="w-4 h-4 mx-auto text-amber-600" />
-              <p className="text-lg font-extrabold text-slate-900 mt-1">
-                {money(earnings?.totalEarnings ?? 0)}
-              </p>
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Earned</p>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
+      {/* OTP Verification Modal (Mandatory before Delivered) */}
       <Modal
         open={Boolean(otpJob)}
-        title="Verify Delivery OTP"
-        subtitle={otpJob?.sellerOrderNumber}
+        title="Verify Customer Delivery OTP"
+        subtitle={otpJob ? `${otpJob.sellerOrderNumber} — OTP required to mark Delivered` : ''}
         onClose={() => setOtpJob(null)}
         footer={
           <>
             <Button variant="outline" onClick={() => setOtpJob(null)}>Cancel</Button>
-            <Button onClick={() => void submitOtp()}>Complete Delivery</Button>
+            <Button onClick={() => void submitOtp()}>Confirm Delivered</Button>
           </>
         }
       >
@@ -376,11 +507,11 @@ export const DeliveryDashboard: React.FC = () => {
               type="text"
               value={otpCode}
               onChange={(e) => { setOtpCode(e.target.value); setFormError(''); }}
-              placeholder="Enter 4-6 digit OTP"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest"
+              placeholder="Enter 6-digit OTP"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest font-bold"
             />
           </FormField>
-          <FormField label="Received By (Optional)">
+          <FormField label="Received By Name (Optional)">
             <input
               type="text"
               value={receivedBy}
@@ -392,6 +523,31 @@ export const DeliveryDashboard: React.FC = () => {
         </div>
       </Modal>
 
+      {/* Reject Modal */}
+      <Modal
+        open={Boolean(rejectJob)}
+        title="Reject Assignment"
+        subtitle={rejectJob?.sellerOrderNumber}
+        onClose={() => setRejectJob(null)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setRejectJob(null)}>Cancel</Button>
+            <Button onClick={() => void submitReject()}>Confirm Reject</Button>
+          </>
+        }
+      >
+        <FormField label="Reason" required error={formError}>
+          <textarea
+            rows={3}
+            value={rejectReason}
+            onChange={(e) => { setRejectReason(e.target.value); setFormError(''); }}
+            placeholder="e.g. Too far / vehicle issue"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </FormField>
+      </Modal>
+
+      {/* Delivery Issue Modal */}
       <Modal
         open={Boolean(failJob)}
         title="Report Delivery Issue"
@@ -404,12 +560,12 @@ export const DeliveryDashboard: React.FC = () => {
           </>
         }
       >
-        <FormField label="Reason" required error={formError}>
+        <FormField label="Failure Reason" required error={formError}>
           <textarea
             rows={3}
             value={failReason}
             onChange={(e) => { setFailReason(e.target.value); setFormError(''); }}
-            placeholder="e.g. Customer unavailable / address unreachable"
+            placeholder="e.g. Customer unavailable / wrong address"
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         </FormField>

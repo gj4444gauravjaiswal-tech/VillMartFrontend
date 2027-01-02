@@ -32,7 +32,13 @@ export function LoginPage() {
       });
       const from = (location.state as { from?: { pathname: string } } | null)?.from
         ?.pathname;
-      navigate(from ?? dashboardPathFor(user.role), { replace: true });
+      const dashboardPath = dashboardPathFor(user.role);
+      const roleBasePath = dashboardPath.slice(0, dashboardPath.lastIndexOf('/'));
+      const destination =
+        from && (from === roleBasePath || from.startsWith(`${roleBasePath}/`))
+          ? from
+          : dashboardPath;
+      navigate(destination, { replace: true });
     } catch (err) {
       setApiError(getErrorMessage(err));
       setIsSubmitting(false);

@@ -301,11 +301,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         recaptchaContainerId,
       );
       showToast({
-        title: session.mode === 'firebase' ? 'OTP Sent via Firebase' : 'Demo OTP Sent',
-        body:
-          session.mode === 'firebase'
-            ? `Verification code sent to ${session.phoneNumber}`
-            : `Use demo OTP 123456 for ${session.phoneNumber} (configure Firebase keys for live SMS).`,
+        title: 'OTP Sent via Firebase',
+        body: `Verification code sent to ${session.phoneNumber}`,
         variant: 'info',
         channel: 'phone',
       });
@@ -338,7 +335,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       pushNotification(
         {
           title: 'Phone Number Verified',
-          body: `${session.phoneNumber} is verified. SMS and WhatsApp order delivery still requires a messaging provider configured on the API server.`,
+          body: `${session.phoneNumber} was verified with Firebase Phone Auth.`,
           channel: 'in_app',
           category: 'system',
           link: '/user/settings',

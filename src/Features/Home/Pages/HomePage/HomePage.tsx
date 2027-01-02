@@ -4,6 +4,9 @@ import { ArrowRight, Copy, MapPin, Package, Store, Tag, Zap } from "lucide-react
 import { useStore } from "@/Core/Context/StoreContext";
 import { useNotifications } from "@/Core/Context/NotificationContext";
 import { marketplaceService, type NearbyShopDto } from "@/Core/Services/marketplace.service";
+import { getErrorMessage } from "@/Core/Utils/error.util";
+import { resolveApiAssetUrl } from "@/Core/Utils/asset.util";
+import { portalService, type BannerDto, unwrapItems } from "@/services/portal.service";
 import { ProductCard } from "@/Shared";
 import "./HomePage.scss";
 
@@ -21,6 +24,23 @@ export const HomePage: React.FC = () => {
   } = useStore();
   const { showToast } = useNotifications();
   const [nearbyShops, setNearbyShops] = useState<NearbyShopDto[]>([]);
+  const [banners, setBanners] = useState<BannerDto[]>([]);
+  const [bannerError, setBannerError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    portalService
+      .getCommonBanners()
+      .then((res) => {
+        if (active) setBanners(unwrapItems<BannerDto>(res.data));
+      })
+      .catch((err: unknown) => {
+        if (active) setBannerError(getErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -128,6 +148,67 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {bannerError && (
+        <div role="alert" className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 text-sm text-rose-700">
+          Promotional banners could not be loaded: {bannerError}
+        </div>
+      )}
+      {banners.length > 0 && (
+        <section aria-label="Promotions" className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {banners.slice(0, 3).map((banner, index) => {
+              const matchingCategory = categories.find(
+                (category) =>
+                  category.name.trim().toLowerCase() === banner.title?.trim().toLowerCase(),
+              );
+              const configuredLink = banner.linkUrl?.trim();
+              const genericShopLink =
+                !configuredLink || configuredLink === "/shop" || configuredLink === "/shop/";
+              const href =
+                matchingCategory && genericShopLink
+                  ? `/shop/${matchingCategory.slug}`
+                  : configuredLink || "/shop";
+              const cardClassName =
+                "relative flex min-h-44 items-end overflow-hidden rounded-2xl bg-gradient-to-r from-lime-700 to-emerald-600 p-5 text-white shadow-sm";
+              const content = (
+                <>
+                  {banner.imageUrl && (
+                    <img
+                      src={resolveApiAssetUrl(banner.imageUrl)}
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+                  <div className="relative z-10">
+                    {banner.badgeText && (
+                      <span className="mb-2 inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold">
+                        {banner.badgeText}
+                      </span>
+                    )}
+                    {banner.title && <h2 className="text-lg font-extrabold">{banner.title}</h2>}
+                    {banner.subtitle && <p className="mt-1 text-sm text-white/90">{banner.subtitle}</p>}
+                  </div>
+                </>
+              );
+
+              return href.startsWith("/") && !href.startsWith("//") ? (
+                <Link key={banner.id ?? index} to={href} className={cardClassName}>
+                  {content}
+                </Link>
+              ) : (
+                <a key={banner.id ?? index} href={href} className={cardClassName}>
+                  {content}
+                </a>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {catalogError && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
           <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
@@ -176,16 +257,18 @@ export const HomePage: React.FC = () => {
                 className="eco-home__collection-card group flex flex-col items-center text-center"
               >
                 <div
-                  className={`${cat.bgClass} w-full aspect-square rounded-2xl overflow-hidden p-2 shadow-2xs flex items-center justify-center`}
+                  className={`${cat.bgClass} relative w-full aspect-square rounded-2xl overflow-hidden p-2 shadow-2xs flex items-center justify-center`}
                 >
-                  {cat.img ? (
+                  <Package className="w-8 h-8 text-slate-500" />
+                  {cat.img && (
                     <img
                       src={cat.img}
                       alt={cat.name}
-                      className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
+                      className="absolute inset-0 z-10 w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
                     />
-                  ) : (
-                    <Package className="w-8 h-8 text-slate-500" />
                   )}
                 </div>
                 <span className="mt-2 text-xs font-bold text-slate-800 group-hover:text-lime-700 leading-tight line-clamp-2">

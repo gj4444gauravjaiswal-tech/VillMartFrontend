@@ -73,10 +73,20 @@ export function DeliveryPortalPage() {
     }
   };
 
+  const handleStartDelivery = async (id: number) => {
+    try {
+      await portalService.startDelivery(id);
+      setAlert({ type: 'success', message: 'Delivery started. The customer verification code was sent by email and Firebase.' });
+      void loadData();
+    } catch {
+      setAlert({ type: 'error', message: 'Could not start delivery or send the customer verification code.' });
+    }
+  };
+
   const handleVerifyOtp = async () => {
     if (!otpModalJob) return;
-    if (otpCode.trim().length < 4) {
-      setFormError('Enter a valid 4+ digit delivery OTP.');
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setFormError('Enter the 6-digit delivery code sent by email or Firebase.');
       return;
     }
     try {
@@ -113,7 +123,7 @@ export function DeliveryPortalPage() {
   const columns: DataTableColumn<DeliveryJobRow>[] = [
     { key: 'order', header: 'Order #', sortable: true, sortAccessor: (r) => r.sellerOrderNumber, render: (r) => <span className="font-semibold text-slate-900">{r.sellerOrderNumber}</span> },
     { key: 'shop', header: 'Pickup Shop', sortable: true, sortAccessor: (r) => r.shopName, render: (r) => r.shopName },
-    { key: 'mode', header: 'Mode', render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="indigo" /> },
+    { key: 'mode', header: 'Mode', render: (r) => <Badge label={deliveryModeLabel(r.deliveryMode)} tone="green" /> },
     { key: 'dist', header: 'Distance', sortable: true, sortAccessor: (r) => r.distanceKm, render: (r) => `${r.distanceKm} km` },
     { key: 'fee', header: 'Payout', sortable: true, sortAccessor: (r) => r.deliveryFee, render: (r) => <span className="font-semibold text-emerald-700">₹{Number(r.deliveryFee).toFixed(2)}</span> },
     { key: 'status', header: 'Status', sortable: true, sortAccessor: (r) => r.assignmentStatus, render: (r) => <Badge label={r.assignmentStatus} /> },
@@ -130,9 +140,12 @@ export function DeliveryPortalPage() {
           )}
           {r.assignmentStatus === 'PickedUp' && (
             <>
-              <Button size="sm" variant="success" onClick={() => { setOtpModalJob(r); setFormError(''); }}>Verify OTP</Button>
+              <Button size="sm" variant="success" onClick={() => void handleStartDelivery(r.assignmentId)}>Start Delivery</Button>
               <Button size="sm" variant="danger" icon={<XCircle className="h-3.5 w-3.5" />} onClick={() => { setFailModalJob(r); setFormError(''); }}>Report Issue</Button>
             </>
+          )}
+          {r.assignmentStatus === 'OutForDelivery' && (
+            <Button size="sm" variant="success" onClick={() => { setOtpModalJob(r); setFormError(''); }}>Verify OTP</Button>
           )}
         </div>
       ),
@@ -154,7 +167,7 @@ export function DeliveryPortalPage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Active Deliveries" value={earnings?.activeDeliveries ?? 0} icon={<Truck className="h-5 w-5" />} accent="amber" />
         <StatCard label="Completed Deliveries" value={earnings?.completedDeliveries ?? 0} icon={<CheckCircle2 className="h-5 w-5" />} accent="emerald" />
-        <StatCard label="Total Earnings" value={`₹${Number(earnings?.totalEarnings ?? 0).toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="indigo" />
+        <StatCard label="Total Earnings" value={`₹${Number(earnings?.totalEarnings ?? 0).toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="emerald" />
       </div>
 
       <DataTable data={jobs} columns={columns} rowKey={(r) => r.assignmentId} loading={loading} searchPlaceholder="Search order #, shop, status..." />
@@ -162,7 +175,7 @@ export function DeliveryPortalPage() {
       <Modal open={Boolean(otpModalJob)} title="Verify Customer OTP & Complete Delivery" subtitle={otpModalJob?.sellerOrderNumber} onClose={() => setOtpModalJob(null)} footer={<><Button variant="secondary" onClick={() => setOtpModalJob(null)}>Cancel</Button><Button variant="success" onClick={handleVerifyOtp}>Complete Delivery</Button></>}>
         <div className="space-y-4">
           <FormField label="Customer OTP" required error={formError}>
-            <input type="text" value={otpCode} onChange={(e) => { setOtpCode(e.target.value); setFormError(''); }} placeholder="Enter 4-6 digit OTP" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest" />
+            <input type="text" inputMode="numeric" maxLength={6} value={otpCode} onChange={(e) => { setOtpCode(e.target.value); setFormError(''); }} placeholder="Enter 6-digit OTP" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest" />
           </FormField>
           <FormField label="Received By Name">
             <input type="text" value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} placeholder="Optional recipient name" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />

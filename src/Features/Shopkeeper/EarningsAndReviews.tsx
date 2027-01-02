@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { IndianRupee, MessageSquare, RefreshCw, Star, Wallet } from 'lucide-react';
+import { useAuth } from '@/Core/Context/useAuth';
 import {
   Alert,
   Badge,
@@ -19,6 +20,8 @@ import {
 } from '@/services/portal.service';
 
 export const SellerEarningsAndReviews: React.FC = () => {
+  const { user } = useAuth();
+  const shopkeeperId = user?.shopkeeperId ?? 0;
   const [tab, setTab] = useState<'earnings' | 'reviews'>('earnings');
   const [earnings, setEarnings] = useState<SellerEarningsSummary | null>(null);
   const [settlements, setSettlements] = useState<SettlementRow[]>([]);
@@ -29,28 +32,50 @@ export const SellerEarningsAndReviews: React.FC = () => {
   const [replyTarget, setReplyTarget] = useState<SellerReviewRow | null>(null);
   const [replyText, setReplyText] = useState('');
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const [earnRes, setRes, revRes] = await Promise.allSettled([
-        portalService.getSellerEarnings(0),
+        portalService.getSellerEarnings(shopkeeperId),
         portalService.getSellerSettlements(100),
         portalService.getSellerReviews(),
       ]);
-      if (earnRes.status === 'fulfilled' && earnRes.value.data?.data) setEarnings(earnRes.value.data.data);
-      if (setRes.status === 'fulfilled') setSettlements(unwrapItems<SettlementRow>(setRes.value.data?.data));
-      if (revRes.status === 'fulfilled') setReviews(unwrapItems<SellerReviewRow>(revRes.value.data?.data));
+      const failures: string[] = [];
+
+      if (earnRes.status === 'fulfilled' && earnRes.value.data?.data) {
+        setEarnings(earnRes.value.data.data);
+      } else {
+        failures.push('earnings');
+      }
+
+      if (setRes.status === 'fulfilled') {
+        setSettlements(unwrapItems<SettlementRow>(setRes.value.data));
+      } else {
+        failures.push('settlements');
+      }
+
+      if (revRes.status === 'fulfilled') {
+        setReviews(revRes.value);
+      } else {
+        failures.push('customer reviews');
+      }
+
+      if (failures.length > 0) {
+        setAlert({ type: 'error', message: `Could not load ${failures.join(', ')} from the API.` });
+      } else {
+        setAlert((current) => current?.type === 'error' ? null : current);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [shopkeeperId]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
       void loadAll();
     }, 0);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [loadAll]);
 
   const submitReply = async () => {
     if (!replyTarget || !replyText.trim()) return;
@@ -65,6 +90,20 @@ export const SellerEarningsAndReviews: React.FC = () => {
     }
   };
 
+  const settlementTotals = settlements.reduce(
+    (totals, row) => ({
+      grossSales: totals.grossSales + (Number(row.grossAmount) || 0),
+      commissionDeducted: totals.commissionDeducted + (Number(row.commissionDeducted) || 0),
+      netEarnings: totals.netEarnings + (Number(row.netPayable) || 0),
+    }),
+    { grossSales: 0, commissionDeducted: 0, netEarnings: 0 },
+  );
+  const displayedEarnings = {
+    grossSales: Number(earnings?.grossSales) || settlementTotals.grossSales,
+    commissionDeducted: Number(earnings?.commissionDeducted) || settlementTotals.commissionDeducted,
+    netEarnings: Number(earnings?.netEarnings) || settlementTotals.netEarnings,
+  };
+
   const settlementCols: DataTableColumn<SettlementRow>[] = [
     { key: 'date', header: 'Date', render: (r) => new Date(r.createdAt).toLocaleDateString() },
     { key: 'gross', header: 'Gross', render: (r) => `₹${Number(r.grossAmount).toFixed(2)}` },
@@ -74,10 +113,19 @@ export const SellerEarningsAndReviews: React.FC = () => {
   ];
 
   const reviewCols: DataTableColumn<SellerReviewRow>[] = [
-    { key: 'prod', header: 'Product', render: (r) => <span className="font-semibold">{r.productName || 'Product'}</span> },
-    { key: 'cust', header: 'Customer', render: (r) => r.customerName || 'Customer' },
-    { key: 'rate', header: 'Rating', render: (r) => <span className="font-bold text-amber-600">{r.rating} ★</span> },
-    { key: 'comment', header: 'Comment', render: (r) => <p className="max-w-xs text-xs text-slate-700">{r.comment}</p> },
+    { key: 'prod', header: 'Product', render: (r) => <span className="font-semibold">{r.productName?.trim() || (r.productId != null ? `Product #${r.productId}` : '—')}</span> },
+    { key: 'cust', header: 'Customer', render: (r) => r.customerName?.trim() || (r.userId != null ? `Customer #${r.userId}` : '—') },
+    { key: 'rate', header: 'Rating', render: (r) => <span className="font-bold text-amber-600">{r.rating ?? '—'}{r.rating != null ? ' ★' : ''}</span> },
+    {
+      key: 'comment',
+      header: 'Review',
+      render: (r) => (
+        <div className="max-w-xs space-y-1 text-xs text-slate-700">
+          {r.title?.trim() && <p className="font-semibold">{r.title}</p>}
+          <p>{r.comment?.trim() || '—'}</p>
+        </div>
+      ),
+    },
     {
       key: 'act',
       header: 'Response',
@@ -107,9 +155,9 @@ export const SellerEarningsAndReviews: React.FC = () => {
       {alert && <Alert type={alert.type} message={alert.message} onClose={() => setAlert(null)} />}
 
       <div className="grid gap-4 sm:grid-cols-4">
-        <StatCard label="Gross Sales" value={`₹${Number(earnings?.grossSales ?? 0).toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="indigo" />
-        <StatCard label="Commission" value={`₹${Number(earnings?.commissionDeducted ?? 0).toFixed(2)}`} icon={<Wallet className="h-5 w-5" />} accent="amber" />
-        <StatCard label="Net Earnings" value={`₹${Number(earnings?.netEarnings ?? 0).toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="emerald" />
+        <StatCard label="Gross Sales" value={`₹${displayedEarnings.grossSales.toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="indigo" />
+        <StatCard label="Commission" value={`₹${displayedEarnings.commissionDeducted.toFixed(2)}`} icon={<Wallet className="h-5 w-5" />} accent="amber" />
+        <StatCard label="Net Earnings" value={`₹${displayedEarnings.netEarnings.toFixed(2)}`} icon={<IndianRupee className="h-5 w-5" />} accent="emerald" />
         <StatCard label="Reviews" value={reviews.length} icon={<Star className="h-5 w-5" />} accent="rose" />
       </div>
 
@@ -127,7 +175,7 @@ export const SellerEarningsAndReviews: React.FC = () => {
       <Modal
         open={Boolean(replyTarget)}
         title="Reply to Customer Review"
-        subtitle={replyTarget?.productName}
+        subtitle={replyTarget?.productName ?? (replyTarget?.productId != null ? `Product #${replyTarget.productId}` : undefined)}
         onClose={() => setReplyTarget(null)}
         footer={
           <>

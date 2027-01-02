@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_DELIVERY_HUB,
   DELIVERY_FEE,
@@ -13,15 +13,21 @@ import {
 } from '@/Core/Data/catalog.data';
 import { villageMartApi, type ApiProductDto, type CategoryDto, type CouponDto } from '@/Core/Services/villagemart.service';
 import { portalService } from '@/services/portal.service';
+import { resolveApiAssetUrl } from '@/Core/Utils/asset.util';
+import { getErrorMessage } from '@/Core/Utils/error.util';
+import { useNotifications } from './NotificationContext';
 import {
   StoreContext,
   type CartItem,
   type OrderRecord,
   type OrderStatus,
   type PaymentRecord,
+  type ReorderItem,
+  type ReorderResult,
   type SavedAddress,
   type StoreContextValue,
 } from './StoreContext';
+import { useAuth } from './useAuth';
 
 const STORAGE_KEYS = {
   cart: 'villagemart_cart_v1',
@@ -43,7 +49,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function mapApiProduct(dto: ApiProductDto): Product {
+function mapApiProduct(dto: ApiProductDto, categorySlugs?: ReadonlyMap<number, string>): Product {
   let highlights: string[] = [];
   if (dto.highlightsJson) {
     try {
@@ -62,7 +68,9 @@ function mapApiProduct(dto: ApiProductDto): Product {
     shopkeeperId: dto.shopkeeperId ?? null,
     shopName: dto.shopName || undefined,
     title: dto.productTitle || dto.productName,
-    categorySlug: toSlug(dto.categoryName, 'general'),
+    categorySlug:
+      (dto.catId != null ? categorySlugs?.get(dto.catId) : undefined) ??
+      toSlug(dto.categoryName, 'general'),
     categoryName: dto.categoryName || 'General',
     categorySectionSlug: toSlug(dto.catSectionName || dto.catSectionTitle, 'featured'),
     categorySectionName: dto.catSectionName || dto.catSectionTitle || 'Featured',
@@ -77,7 +85,7 @@ function mapApiProduct(dto: ApiProductDto): Product {
     isBestSeller: Boolean(dto.isBestSeller),
     isTrending: Boolean(dto.isTrending),
     isOrganic: Boolean(dto.isOrganic),
-    img: dto.productImage || '',
+    img: resolveApiAssetUrl(dto.productImage),
     description: dto.productDesc || dto.productName || '',
     highlights: highlights.length > 0 ? highlights : [`Delivery in ${dto.etaMinutes || 10} mins`],
     variants: [
@@ -98,7 +106,7 @@ function mapApiCategory(dto: CategoryDto, index: number): StoreCategory {
     name: dto.categoryName,
     shortName: dto.categoryName.length > 14 ? dto.categoryName.slice(0, 14) : dto.categoryName,
     bgClass: pickCategoryBg(index),
-    img: dto.categoryImage || '',
+    img: resolveApiAssetUrl(dto.categoryImage),
     subcategories: [],
     sections: [],
   };
@@ -116,7 +124,14 @@ function mapApiCoupon(dto: CouponDto): CouponCode {
   };
 }
 
-export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+function userStorageKey(key: string, userId: number | null): string {
+  return `${key}_${userId === null ? 'guest' : `user_${userId}`}`;
+}
+
+const StoreProviderContent: React.FC<{
+  children: React.ReactNode;
+  userId: number | null;
+}> = ({ children, userId }) => {
   // Live API-backed catalog state (no static mock products/categories/coupons)
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<StoreCategory[]>([]);
@@ -127,29 +142,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [deliveryFeeRate, setDeliveryFeeRate] = useState(DELIVERY_FEE);
   const [handlingFeeRate, setHandlingFeeRate] = useState(HANDLING_FEE);
 
-  const [cart, setCart] = useState<CartItem[]>(() => readJson(STORAGE_KEYS.cart, []));
-  const [wishlist, setWishlist] = useState<number[]>(() => readJson(STORAGE_KEYS.wishlist, []));
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    readJson(userStorageKey(STORAGE_KEYS.cart, userId), []),
+  );
+  const cartRef = useRef(cart);
+  const [cartHydrated, setCartHydrated] = useState(userId === null);
+  const [wishlist, setWishlist] = useState<number[]>(() =>
+    readJson(userStorageKey(STORAGE_KEYS.wishlist, userId), []),
+  );
+  const wishlistRef = useRef(wishlist);
+  const [wishlistHydrated, setWishlistHydrated] = useState(userId === null);
   const [addresses, setAddresses] = useState<SavedAddress[]>(() =>
-    readJson(STORAGE_KEYS.addresses, []),
+    readJson(userStorageKey(STORAGE_KEYS.addresses, userId), []),
   );
   const [selectedAddressId, setSelectedAddressId] = useState<string>(() =>
-    readJson(STORAGE_KEYS.selectedAddressId, ''),
+    readJson(userStorageKey(STORAGE_KEYS.selectedAddressId, userId), ''),
   );
   const [selectedHub, setSelectedHub] = useState<DeliveryHub>(() =>
     readJson(STORAGE_KEYS.hub, DEFAULT_DELIVERY_HUB),
   );
   const [appliedCoupon, setAppliedCoupon] = useState<CouponCode | null>(() =>
-    readJson(STORAGE_KEYS.coupon, null),
+    readJson(userStorageKey(STORAGE_KEYS.coupon, userId), null),
   );
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    readJson(STORAGE_KEYS.orders, []),
+    readJson(userStorageKey(STORAGE_KEYS.orders, userId), []),
   );
   const [payments, setPayments] = useState<PaymentRecord[]>(() =>
-    readJson(STORAGE_KEYS.payments, []),
+    readJson(userStorageKey(STORAGE_KEYS.payments, userId), []),
   );
 
   const [isCartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [isLocationModalOpen, setLocationModalOpen] = useState(false);
+  const { showToast } = useNotifications();
 
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -162,16 +186,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         portalService.getPlatformConfig(),
       ]);
 
+      const categoryList =
+        catRes.status === 'fulfilled' && Array.isArray(catRes.value) ? catRes.value : [];
+      const categorySlugs = new Map<number, string>();
+      categoryList.forEach((category) => {
+        if (category.numericId != null) {
+          categorySlugs.set(category.numericId, toSlug(category.categoryName, 'general'));
+        }
+      });
+
       if (prodRes.status === 'fulfilled') {
         const list = Array.isArray(prodRes.value?.data) ? prodRes.value.data : [];
-        setProducts(list.map(mapApiProduct));
+        setProducts(list.map((product) => mapApiProduct(product, categorySlugs)));
       } else {
         setProducts([]);
       }
 
       if (catRes.status === 'fulfilled') {
-        const list = Array.isArray(catRes.value) ? catRes.value : [];
-        setCategories(list.map((c, idx) => mapApiCategory(c, idx)));
+        setCategories(categoryList.map((category, idx) => mapApiCategory(category, idx)));
       } else {
         setCategories([]);
       }
@@ -212,36 +244,179 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [refreshCatalog]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
+    cartRef.current = cart;
   }, [cart]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist));
+    wishlistRef.current = wishlist;
   }, [wishlist]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.addresses, JSON.stringify(addresses));
-  }, [addresses]);
+    if (userId === null || catalogLoading || cartHydrated) return;
+
+    let active = true;
+    void villageMartApi
+      .getCartSummary()
+      .then(async (summary) => {
+        if (!active) return;
+        const merged = [...cartRef.current];
+
+        for (const item of summary.items ?? []) {
+          const product = products.find((candidate) => candidate.id === item.productId);
+          if (!product) continue;
+          const displayVariant = product.variants[0];
+          const backendVariantId = item.variantId ?? null;
+          const existingIndex = merged.findIndex(
+            (candidate) =>
+              candidate.productId === item.productId &&
+              (candidate.backendVariantId ?? null) === backendVariantId,
+          );
+          const serverItem: CartItem = {
+            productId: item.productId,
+            variantId: displayVariant?.id ?? `${item.productId}-default`,
+            variantLabel: item.variantLabel || displayVariant?.label || '1 pack',
+            quantity: item.quantity,
+            backendVariantId,
+          };
+
+          if (existingIndex < 0) {
+            merged.push(serverItem);
+          } else {
+            merged[existingIndex] = {
+              ...merged[existingIndex],
+              ...serverItem,
+              quantity: Math.max(merged[existingIndex].quantity, item.quantity),
+            };
+          }
+        }
+
+        setCart(merged);
+        setCartHydrated(true);
+
+        await Promise.all(
+          merged.map(async (item) => {
+            const response = await villageMartApi.saveCartItem({
+              productId: item.productId,
+              variantId: item.backendVariantId ?? null,
+              quantity: item.quantity,
+            });
+            if (!response.success) {
+              throw new Error(response.message || 'A cart item could not be synchronized.');
+            }
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setCartHydrated(true);
+        showToast({
+          title: 'Cart sync failed',
+          body: getErrorMessage(error),
+          variant: 'warning',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cartHydrated, catalogLoading, products, showToast, userId]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.selectedAddressId, JSON.stringify(selectedAddressId));
-  }, [selectedAddressId]);
+    if (userId === null || wishlistHydrated) return;
+
+    let active = true;
+    void villageMartApi
+      .getWishlist()
+      .then(async (rows) => {
+        if (!active) return;
+        const serverIds = new Set(
+          rows
+            .map((row) => {
+              if (!row || typeof row !== 'object') return NaN;
+              const record = row as Record<string, unknown>;
+              return Number(record.productId ?? record.ProductId);
+            })
+            .filter((id) => Number.isSafeInteger(id) && id > 0),
+        );
+        const mergedIds = new Set([...wishlistRef.current, ...serverIds]);
+        setWishlist([...mergedIds]);
+        setWishlistHydrated(true);
+
+        await Promise.all(
+          [...wishlistRef.current]
+            .filter((id) => !serverIds.has(id))
+            .map((productId) => villageMartApi.addWishlistItem(productId)),
+        );
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setWishlistHydrated(true);
+        showToast({
+          title: 'Wishlist sync failed',
+          body: getErrorMessage(error),
+          variant: 'warning',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showToast, userId, wishlistHydrated]);
+
+  useEffect(() => {
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.cart, userId), JSON.stringify(cart));
+  }, [cart, userId]);
+
+  useEffect(() => {
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.wishlist, userId), JSON.stringify(wishlist));
+  }, [userId, wishlist]);
+
+  useEffect(() => {
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.addresses, userId), JSON.stringify(addresses));
+  }, [addresses, userId]);
+
+  useEffect(() => {
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.selectedAddressId, userId), JSON.stringify(selectedAddressId));
+  }, [selectedAddressId, userId]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.hub, JSON.stringify(selectedHub));
   }, [selectedHub]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.coupon, JSON.stringify(appliedCoupon));
-  }, [appliedCoupon]);
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.coupon, userId), JSON.stringify(appliedCoupon));
+  }, [appliedCoupon, userId]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
-  }, [orders]);
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.orders, userId), JSON.stringify(orders));
+  }, [orders, userId]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.payments, JSON.stringify(payments));
-  }, [payments]);
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.payments, userId), JSON.stringify(payments));
+  }, [payments, userId]);
+
+  const persistCartQuantity = useCallback(
+    async (item: CartItem, quantity: number) => {
+      if (userId === null || !cartHydrated) return;
+      try {
+        const response = await villageMartApi.saveCartItem({
+          productId: item.productId,
+          variantId: item.backendVariantId ?? null,
+          quantity,
+        });
+        if (!response.success) {
+          throw new Error(response.message || 'The cart update was rejected.');
+        }
+      } catch (error) {
+        showToast({
+          title: 'Cart update failed',
+          body: `${getErrorMessage(error)} Your changes remain on this device.`,
+          variant: 'warning',
+        });
+      }
+    },
+    [cartHydrated, showToast, userId],
+  );
 
   const resolveVariant = useCallback(
     (productId: number, variantId?: string) => {
@@ -275,30 +450,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const resolved = resolveVariant(productId, variantId);
       if (!resolved) return;
       const { variant } = resolved;
-
-      setCart((prev) => {
-        const existing = prev.find(
-          (i) => i.productId === productId && i.variantId === variant.id,
-        );
-        if (existing) {
-          return prev.map((i) =>
-            i.productId === productId && i.variantId === variant.id
-              ? { ...i, quantity: Math.min(20, i.quantity + 1) }
-              : i,
-          );
-        }
-        return [
-          ...prev,
-          {
-            productId,
-            variantId: variant.id,
-            variantLabel: variant.label,
-            quantity: 1,
-          },
-        ];
-      });
+      const existing = cart.find(
+        (item) => item.productId === productId && item.variantId === variant.id,
+      );
+      const quantity = Math.min(20, (existing?.quantity ?? 0) + 1);
+      const item: CartItem = existing ?? {
+        productId,
+        variantId: variant.id,
+        variantLabel: variant.label,
+        quantity,
+      };
+      setCart((prev) =>
+        existing
+          ? prev.map((current) =>
+              current.productId === productId && current.variantId === variant.id
+                ? { ...current, quantity }
+                : current,
+            )
+          : [...prev, item],
+      );
+      void persistCartQuantity(item, quantity);
     },
-    [resolveVariant],
+    [cart, persistCartQuantity, resolveVariant],
   );
 
   const incrementCartItem = useCallback(
@@ -306,61 +479,108 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const resolved = resolveVariant(productId, variantId);
       if (!resolved) return;
       const targetVariantId = variantId ?? resolved.variant.id;
-
+      const existing = cart.find(
+        (item) => item.productId === productId && item.variantId === targetVariantId,
+      );
+      if (!existing) return;
+      const quantity = Math.min(20, existing.quantity + 1);
       setCart((prev) =>
         prev.map((item) =>
           item.productId === productId && item.variantId === targetVariantId
-            ? { ...item, quantity: Math.min(20, item.quantity + 1) }
+            ? { ...item, quantity }
             : item,
         ),
       );
+      void persistCartQuantity(existing, quantity);
     },
-    [resolveVariant],
+    [cart, persistCartQuantity, resolveVariant],
   );
 
-  const decrementCartItem = useCallback((productId: number, variantId?: string) => {
-    setCart((prev) => {
+  const decrementCartItem = useCallback(
+    (productId: number, variantId?: string) => {
       const target =
         (variantId
-          ? prev.find((i) => i.productId === productId && i.variantId === variantId)
-          : prev.find((i) => i.productId === productId)) ?? null;
-      if (!target) return prev;
-      if (target.quantity <= 1) {
-        return prev.filter(
-          (i) => !(i.productId === target.productId && i.variantId === target.variantId),
-        );
-      }
-      return prev.map((i) =>
-        i.productId === target.productId && i.variantId === target.variantId
-          ? { ...i, quantity: i.quantity - 1 }
-          : i,
+          ? cart.find((item) => item.productId === productId && item.variantId === variantId)
+          : cart.find((item) => item.productId === productId)) ?? null;
+      if (!target) return;
+      const quantity = target.quantity - 1;
+      setCart((prev) =>
+        quantity <= 0
+          ? prev.filter(
+              (item) =>
+                !(item.productId === target.productId && item.variantId === target.variantId),
+            )
+          : prev.map((item) =>
+              item.productId === target.productId && item.variantId === target.variantId
+                ? { ...item, quantity }
+                : item,
+            ),
       );
-    });
-  }, []);
+      void persistCartQuantity(target, Math.max(0, quantity));
+    },
+    [cart, persistCartQuantity],
+  );
 
-  const removeFromCart = useCallback((productId: number, variantId?: string) => {
-    setCart((prev) =>
-      prev.filter((i) => {
-        if (variantId) {
-          return !(i.productId === productId && i.variantId === variantId);
-        }
-        return i.productId !== productId;
-      }),
-    );
-  }, []);
+  const removeFromCart = useCallback(
+    (productId: number, variantId?: string) => {
+      const removed = cart.filter(
+        (item) =>
+          item.productId === productId &&
+          (!variantId || item.variantId === variantId),
+      );
+      setCart((prev) =>
+        prev.filter(
+          (item) =>
+            item.productId !== productId ||
+            (variantId !== undefined && item.variantId !== variantId),
+        ),
+      );
+      removed.forEach((item) => void persistCartQuantity(item, 0));
+    },
+    [cart, persistCartQuantity],
+  );
 
   const clearCart = useCallback(() => {
     setCart([]);
     setAppliedCoupon(null);
-  }, []);
+    if (userId !== null && cartHydrated) {
+      void villageMartApi.clearCart().then((response) => {
+        if (!response.success) {
+          throw new Error(response.message || 'The cart could not be cleared.');
+        }
+      }).catch((error: unknown) => {
+        showToast({
+          title: 'Cart could not be cleared on the server',
+          body: getErrorMessage(error),
+          variant: 'warning',
+        });
+      });
+    }
+  }, [cartHydrated, showToast, userId]);
 
-  const toggleWishlist = useCallback((productId: number) => {
-    setWishlist((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId],
-    );
-  }, []);
+  const toggleWishlist = useCallback(
+    (productId: number) => {
+      const adding = !wishlist.includes(productId);
+      setWishlist((prev) =>
+        adding
+          ? prev.includes(productId) ? prev : [...prev, productId]
+          : prev.filter((id) => id !== productId),
+      );
+      if (userId === null || !wishlistHydrated) return;
+
+      const request = adding
+        ? villageMartApi.addWishlistItem(productId)
+        : villageMartApi.removeWishlistItem(productId);
+      void request.catch((error: unknown) => {
+        showToast({
+          title: 'Wishlist sync failed',
+          body: `${getErrorMessage(error)} Your change remains on this device.`,
+          variant: 'warning',
+        });
+      });
+    },
+    [showToast, userId, wishlist, wishlistHydrated],
+  );
 
   const isInWishlist = useCallback(
     (productId: number) => wishlist.includes(productId),
@@ -611,19 +831,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const reorder = useCallback(
-    (order: OrderRecord) => {
-      order.items.forEach((item) => {
+    (items: ReorderItem[]): ReorderResult => {
+      let addedItems = 0;
+      const unavailableItems: string[] = [];
+
+      items.forEach((item) => {
         const product = products.find((p) => p.id === item.productId);
         const variant =
           product?.variants.find((v) => v.label === item.variantLabel) ??
           product?.variants[0];
-        if (product && variant) {
-          for (let q = 0; q < item.quantity; q++) {
-            addToCart(product.id, variant.id);
-          }
+        if (!product || !variant || !Number.isFinite(item.quantity) || item.quantity <= 0) {
+          unavailableItems.push(item.title || `Product #${item.productId}`);
+          return;
         }
+        for (let q = 0; q < Math.min(20, Math.floor(item.quantity)); q += 1) {
+          addToCart(product.id, variant.id);
+        }
+        addedItems += 1;
       });
-      setCartDrawerOpen(true);
+
+      if (addedItems > 0) setCartDrawerOpen(true);
+      return { addedItems, unavailableItems };
     },
     [addToCart, products],
   );
@@ -716,4 +944,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+};
+
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
+  return (
+    <StoreProviderContent key={userId ?? 'guest'} userId={userId}>
+      {children}
+    </StoreProviderContent>
+  );
 };

@@ -2,6 +2,8 @@
 @use "../../../Styles/mixins" as *;
 
 .eco-table {
+  width: 100%;
+  min-width: 0;
   background: $card-bg;
   border: 1px solid $border-color;
   border-radius: 20px;

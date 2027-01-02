@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -11,6 +11,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useStore } from "@/Core/Context/StoreContext";
+import { marketplaceService, type SellerOfferDto } from "@/Core/Services/marketplace.service";
+import { getErrorMessage } from "@/Core/Utils/error.util";
 import {
   Badge,
   Button,
@@ -42,6 +44,43 @@ export const ProductDetailPage: React.FC = () => {
   const [selectedVariantId, setSelectedVariantId] = useState(
     () => product?.variants[0]?.id ?? "",
   );
+  const [offerState, setOfferState] = useState<{
+    productId: number;
+    offers: SellerOfferDto[];
+    error: string;
+  } | null>(null);
+  const currentOfferState = offerState?.productId === product?.id ? offerState : null;
+  const sellerOffers = currentOfferState?.offers ?? [];
+  const offersError = currentOfferState?.error ?? "";
+  const offersLoading = Boolean(product && !currentOfferState);
+
+  useEffect(() => {
+    if (!product) return;
+
+    let active = true;
+    void marketplaceService
+      .getProductOffers(product.id)
+      .then((response) => {
+        const offers = response.data?.data;
+        if (!Array.isArray(offers)) {
+          throw new Error("The product offers API returned an invalid response.");
+        }
+        if (active) setOfferState({ productId: product.id, offers, error: "" });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setOfferState({
+            productId: product.id,
+            offers: [],
+            error: getErrorMessage(error),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [product]);
 
   if (!product) {
     return (
@@ -241,6 +280,57 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+              Offers from nearby sellers
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Current prices and availability from local shops.
+            </p>
+          </div>
+          {offersError ? (
+            <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Seller offers could not be loaded: {offersError}
+            </p>
+          ) : offersLoading ? (
+            <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+              Loading seller offers…
+            </p>
+          ) : sellerOffers.length === 0 ? (
+            <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+              No additional seller offers are available for this product.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {sellerOffers.map((offer) => (
+                <article key={offer.shopProductId} className="rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Store className="h-4 w-4 text-lime-700" />
+                      <h3 className="text-sm font-bold text-slate-900">{offer.shopName}</h3>
+                    </div>
+                    <span className="text-xs font-semibold text-amber-700">
+                      ★ {offer.shopRating.toFixed(1)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-lg font-extrabold text-slate-900">
+                      ₹{offer.sellingPrice.toFixed(0)}
+                    </span>
+                    {offer.mrp > offer.sellingPrice && (
+                      <span className="text-xs text-slate-400 line-through">₹{offer.mrp.toFixed(0)}</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {offer.availableQuantity} available · {offer.estimatedMinutes} min · {offer.deliveryModeLabel}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
 
         {relatedProducts.length > 0 && (
           <section>

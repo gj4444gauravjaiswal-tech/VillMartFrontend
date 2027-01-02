@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Filter, Layers, Search, SlidersHorizontal, Zap, X } from "lucide-react";
+import { Filter, Layers, Package, Search, SlidersHorizontal, Zap, X } from "lucide-react";
 import { useStore } from "@/Core/Context/StoreContext";
 import { Button, EmptyState, ProductCard } from "@/Shared";
 import { DropdownSelect } from "@/Shared/Components/Forms";
@@ -264,11 +264,19 @@ export const ShopPage: React.FC = () => {
                         : "border-slate-100 bg-slate-50 text-slate-700 hover:border-lime-300"
                     }`}
                   >
-                    <img
-                      src={cat.img}
-                      alt=""
-                      className="w-6 h-6 rounded-lg object-cover shrink-0"
-                    />
+                    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-lime-50 text-lime-700">
+                      <Package className="h-4 w-4" />
+                      {cat.img && (
+                        <img
+                          src={cat.img}
+                          alt=""
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      )}
+                    </span>
                     <span className="truncate">{cat.name}</span>
                   </Link>
                 );

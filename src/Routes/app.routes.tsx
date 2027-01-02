@@ -47,7 +47,12 @@ import { ManageFinance } from '@/Features/Admin/ManageFinance/ManageFinance';
 import { SellerPortalPage } from '@/Features/seller/dashboard/SellerPortalPage';
 import { SellerInventory } from '@/Features/Shopkeeper/Inventory';
 import { SellerEarningsAndReviews } from '@/Features/Shopkeeper/EarningsAndReviews';
+import { SellerSupport } from '@/Features/Shopkeeper/SellerSupport';
 import { DeliveryPortalPage } from '@/Features/Delivery/dashboard/DeliveryPortalPage';
+import { DeliveryEarnings } from '@/Features/Delivery/DeliveryEarnings';
+import { DeliveryHistory } from '@/Features/Delivery/DeliveryHistory';
+import { DeliveryLocation } from '@/Features/Delivery/DeliveryLocation';
+import { DeliverySupport } from '@/Features/Delivery/DeliverySupport';
 import {
   ShopkeeperDashboard,
   ShopCoupons,
@@ -124,6 +129,7 @@ const shopkeeperRoutes: RouteObject[] = [
   { path: 'earnings', element: <SellerEarningsAndReviews /> },
   { path: 'reviews', element: <SellerEarningsAndReviews /> },
   { path: 'coupons', element: <ShopCoupons /> },
+  { path: 'support', element: <SellerSupport /> },
 ];
 
 // ---------------------------------------------------------------- USER  (/user/...)
@@ -147,7 +153,10 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
-      { path: 'user', element: <UsersLayout />, children: userRoutes },
+      {
+        element: <RoleRoute allowedRoles={['User', 'Customer']} />,
+        children: [{ path: 'user', element: <UsersLayout />, children: userRoutes }],
+      },
       {
         element: <RoleRoute allowedRoles={['Admin']} />,
         children: [{ path: 'admin', element: <AdminLayout />, children: adminRoutes }],
@@ -166,6 +175,12 @@ export const router = createBrowserRouter([
               { index: true, element: <Navigate to="/delivery/dashboard" replace /> },
               { path: 'dashboard', element: <DeliveryDashboard /> },
               { path: 'portal', element: <DeliveryPortalPage /> },
+              { path: 'assignments', element: <DeliveryPortalPage /> },
+              { path: 'earnings', element: <DeliveryEarnings /> },
+              { path: 'history', element: <DeliveryHistory /> },
+              { path: 'location', element: <DeliveryLocation /> },
+              { path: 'settings', element: <UserSettings /> },
+              { path: 'support', element: <DeliverySupport /> },
             ],
           },
         ],

@@ -12,6 +12,7 @@ import {
 import { useNotifications } from "@/Core/Context/NotificationContext";
 import { type PhoneOtpSession } from "@/Core/Services/notification.service";
 import { authService } from "@/Core/Services/auth.service";
+import { useAuth } from "@/Core/Context/useAuth";
 import { getErrorMessage } from "@/Core/Utils/error.util";
 import {
   Alert,
@@ -42,9 +43,17 @@ const UserSettings: React.FC = () => {
     simulateChannelNotification,
     showToast,
   } = useNotifications();
+  const { user } = useAuth();
 
   const [tab, setTab] = useState("");
   const [otpSession, setOtpSession] = useState<PhoneOtpSession | null>(null);
+  const [emailOtp, setEmailOtp] = useState("");
+  const [emailOtpRequested, setEmailOtpRequested] = useState(false);
+  const [emailOtpVerified, setEmailOtpVerified] = useState(false);
+  const [emailOtpMessage, setEmailOtpMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const [phoneOtpError, setPhoneOtpError] = useState<string | null>(null);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [pwdMsg, setPwdMsg] = useState<{ type: "success" | "error"; text: string } | null>(
@@ -75,12 +84,15 @@ const UserSettings: React.FC = () => {
     e.preventDefault();
     if (!phoneForm.validateAll()) return;
     setSendingOtp(true);
+    setPhoneOtpError(null);
     try {
       const session = await sendPhoneOtp(
         phoneForm.values.phone,
         "firebase-recaptcha-container",
       );
       setOtpSession(session);
+    } catch (err) {
+      setPhoneOtpError(err instanceof Error ? err.message : getErrorMessage(err));
     } finally {
       setSendingOtp(false);
     }
@@ -96,8 +108,43 @@ const UserSettings: React.FC = () => {
         setOtpSession(null);
         otpForm.resetForm();
       }
+    } catch (err) {
+      setPhoneOtpError(getErrorMessage(err));
     } finally {
       setVerifyingOtp(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    if (!user?.email) return;
+    setSendingEmailOtp(true);
+    setEmailOtpMessage(null);
+    try {
+      await authService.sendEmailOtp(user.email);
+      setEmailOtpRequested(true);
+      setEmailOtpMessage({ type: "success", text: "If your account email is valid, a verification code has been sent." });
+    } catch (err) {
+      setEmailOtpMessage({ type: "error", text: getErrorMessage(err) });
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email || !emailOtpRequested) return;
+    setVerifyingEmailOtp(true);
+    setEmailOtpMessage(null);
+    try {
+      const verified = await authService.verifyEmailOtp(user.email, emailOtp);
+      setEmailOtpVerified(verified);
+      setEmailOtpMessage(verified
+        ? { type: "success", text: "Email verification code accepted." }
+        : { type: "error", text: "The verification code is invalid or expired." });
+    } catch (err) {
+      setEmailOtpMessage({ type: "error", text: getErrorMessage(err) });
+    } finally {
+      setVerifyingEmailOtp(false);
     }
   };
 
@@ -146,7 +193,7 @@ const UserSettings: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Manage browser/app push preferences and your verified phone number. Phone verification by itself does not send order SMS or WhatsApp messages.
+              Receive notifications by email and Firebase. SMS and WhatsApp alerts are disabled until a provider is configured.
             </p>
           </div>
           <Badge variant={isFirebaseLive ? "emerald" : "amber"}>
@@ -157,9 +204,8 @@ const UserSettings: React.FC = () => {
         {!isFirebaseLive && (
           <Alert variant="info" title="Firebase Configuration Ready">
             Add your <code>VITE_FIREBASE_*</code> and <code>VITE_FIREBASE_VAPID_KEY</code>{" "}
-            values in <code>.env.development</code> for live Firebase Cloud Messaging and
-            phone OTP verification. Actual order SMS/WhatsApp delivery requires a messaging
-            provider configured on the API server.
+            values in <code>.env.development</code> for Firebase Cloud Messaging and
+            phone verification. Email alerts are sent through the API email configuration.
           </Alert>
         )}
 
@@ -241,44 +287,58 @@ const UserSettings: React.FC = () => {
             </div>
           </div>
 
-          {/* Phone SMS / WhatsApp Card */}
+          {/* SMS / WhatsApp are intentionally unavailable without a messaging gateway. */}
           <div className="rounded-2xl border border-slate-200 p-5 space-y-4 bg-slate-50/40">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                <Phone className="w-4 h-4 text-emerald-600" />
-                Phone SMS & WhatsApp
+                <Phone className="w-4 h-4 text-slate-400" />
+                SMS & WhatsApp
               </span>
               <Badge variant={verifiedPhone ? "emerald" : "slate"}>
                 {verifiedPhone ? "Verified" : "Unlinked"}
               </Badge>
             </div>
 
-            <FormCheckbox
-              variant="switch"
-              label="SMS Order Alerts"
-              description="Preference only; requires an SMS provider on the API server"
-              checked={channels.phoneSms}
-              disabled={!verifiedPhone}
-              onChange={(e) => updateChannels({ phoneSms: e.target.checked })}
-            />
+            <p className="text-sm text-slate-600">
+              SMS and WhatsApp sending are currently disabled. Order updates are sent by email and Firebase.
+            </p>
+          </div>
+        </div>
 
-            <FormCheckbox
-              variant="switch"
-              label="WhatsApp Updates"
-              description="Preference only; requires WhatsApp Business API configuration"
-              checked={channels.whatsapp}
-              disabled={!verifiedPhone}
-              onChange={(e) => updateChannels({ whatsapp: e.target.checked })}
-            />
-
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => simulateChannelNotification("phone")}
-            >
-              Preview Phone Alert (in app)
+        <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-lime-600" />
+              Verify account email
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Email verification is separate from verifying ownership of a phone number.
+            </p>
+          </div>
+          {emailOtpMessage && (
+            <Alert variant={emailOtpMessage.type}>{emailOtpMessage.text}</Alert>
+          )}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3 max-w-lg">
+            <FormInput name="accountEmail" type="email" label="Account email" value={user?.email || ""} disabled />
+            <Button type="button" isLoading={sendingEmailOtp} onClick={() => void handleSendEmailOtp()}>
+              Send email code
             </Button>
           </div>
+          {emailOtpRequested && !emailOtpVerified && (
+            <form onSubmit={handleVerifyEmailOtp} className="flex flex-col sm:flex-row sm:items-end gap-3 max-w-lg">
+              <FormInput
+                name="emailOtp"
+                label="6-digit email code"
+                value={emailOtp}
+                onChange={(event) => setEmailOtp(event.target.value)}
+                maxLength={6}
+              />
+              <Button type="submit" isLoading={verifyingEmailOtp} disabled={emailOtp.length !== 6}>
+                Verify email
+              </Button>
+            </form>
+          )}
+          {emailOtpVerified && <Badge variant="emerald">Email verified</Badge>}
         </div>
 
         {/* Firebase Phone Verification Form */}
@@ -290,7 +350,7 @@ const UserSettings: React.FC = () => {
                 Verify Mobile Number via Firebase Phone Auth
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Link your phone to receive SMS & WhatsApp delivery alerts.
+                Verify phone ownership through Firebase Phone Auth. This does not verify your account email.
               </p>
             </div>
             {verifiedPhone && (
@@ -306,6 +366,7 @@ const UserSettings: React.FC = () => {
           </div>
 
           <div id="firebase-recaptcha-container" />
+          {phoneOtpError && <Alert variant="error">{phoneOtpError}</Alert>}
 
           {!otpSession ? (
             <form
@@ -341,11 +402,7 @@ const UserSettings: React.FC = () => {
               <FormInput
                 name="otp"
                 label={`Enter 6-Digit OTP (${otpSession.phoneNumber})`}
-                placeholder={
-                  otpSession.demoOtpHint
-                    ? `Demo OTP: ${otpSession.demoOtpHint}`
-                    : "6-digit code"
-                }
+                placeholder="6-digit code"
                 value={otpForm.values.otp}
                 onChange={otpForm.handleChange}
                 onBlur={otpForm.handleBlur}

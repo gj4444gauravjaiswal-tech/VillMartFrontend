@@ -7,6 +7,10 @@ const REFRESH_KEY = 'myapp.refreshToken';
  *  safest place. Later it can be replaced by an httpOnly cookie without touching other files.)
  */
 export const tokenService = {
+  isAccessTokenStorageKey(key: string | null): boolean {
+    return key === ACCESS_KEY;
+  },
+
   getAccessToken(): string | null {
     return localStorage.getItem(ACCESS_KEY);
   },

@@ -45,11 +45,16 @@ export interface PushRegistrationResult {
   message: string;
 }
 
+export interface NotificationGatewayStatus {
+  email: { configured: boolean };
+  pushFirebase: { configured: boolean; mode: string };
+  sms: { configured: boolean; provider: string; note: string };
+}
+
 export interface PhoneOtpSession {
-  mode: 'firebase' | 'demo';
+  mode: 'firebase';
   phoneNumber: string;
-  confirmationResult?: ConfirmationResult;
-  demoOtpHint?: string;
+  confirmationResult: ConfirmationResult;
 }
 
 let activeRecaptcha: RecaptchaVerifier | null = null;
@@ -67,6 +72,13 @@ function detectPlatform(): DeviceRegistrationPayload['platform'] {
 }
 
 export const notificationService = {
+  async getGatewayStatus(): Promise<NotificationGatewayStatus> {
+    const { data } = await http.get<{ data: NotificationGatewayStatus }>(
+      '/api/Notifications/Gateway-Status',
+    );
+    return data.data;
+  },
+
   getBrowserPermission(): NotificationPermission | 'unsupported' {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       return 'unsupported';
@@ -132,15 +144,13 @@ export const notificationService = {
       }
     }
 
-    // Graceful demo / local fallback token when VITE_FIREBASE_* keys are not yet populated
-    const localToken = `fcm-local-${detectPlatform()}-${Math.random().toString(36).slice(2, 12)}`;
     return {
-      token: localToken,
+      token: null,
       permission,
       mode: 'browser_fallback',
       message: isFirebaseConfigured()
-        ? 'Browser push enabled! Add VITE_FIREBASE_VAPID_KEY for live FCM server tokens.'
-        : 'Browser push enabled in local preview mode. Add VITE_FIREBASE_* env keys for live FCM delivery.',
+        ? 'Firebase could not issue a push token. Check the VAPID key and Firebase messaging setup.'
+        : 'Email alerts remain available. Configure VITE_FIREBASE_* keys to enable Firebase push.',
     };
   },
 
@@ -180,23 +190,20 @@ export const notificationService = {
           confirmationResult,
         };
       } catch (err) {
-        console.warn('[Firebase Phone Auth] Falling back to demo OTP flow:', err);
+        console.error('[Firebase Phone Auth] OTP request failed:', err);
+        throw new Error(
+          'Firebase could not send the phone verification code. Verify the Phone sign-in provider, authorized domain, API key, and Identity Toolkit API configuration.',
+          { cause: err },
+        );
       }
     }
 
-    return {
-      mode: 'demo',
-      phoneNumber: formattedPhone,
-      demoOtpHint: '123456',
-    };
+    throw new Error('Firebase Phone Auth is not configured. Phone verification is unavailable.');
   },
 
   async verifyPhoneOtp(session: PhoneOtpSession, code: string): Promise<boolean> {
-    if (session.mode === 'firebase' && session.confirmationResult) {
-      await session.confirmationResult.confirm(code);
-      return true;
-    }
-    return code.trim() === (session.demoOtpHint || '123456');
+    await session.confirmationResult.confirm(code);
+    return true;
   },
 
   async syncDeviceChannels(

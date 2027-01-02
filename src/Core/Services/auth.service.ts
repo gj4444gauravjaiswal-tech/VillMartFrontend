@@ -56,6 +56,18 @@ export const authService = {
     return response.data.message;
   },
 
+  async sendEmailOtp(email: string): Promise<void> {
+    await http.post(`${AUTH}/send-otp`, { email });
+  },
+
+  async verifyEmailOtp(email: string, otp: string): Promise<boolean> {
+    const response = await http.post<ApiResponse<{ verified: boolean }>>(`${AUTH}/verify-otp`, {
+      email,
+      otp,
+    });
+    return response.data.data.verified;
+  },
+
   async changePassword(request: ChangePasswordRequest): Promise<string> {
     const response = await http.post<ApiResponse<unknown>>(`${AUTH}/change-password`, request);
     return response.data.message;

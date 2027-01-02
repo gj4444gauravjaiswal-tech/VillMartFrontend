@@ -185,7 +185,7 @@ export function SellerPortalPage() {
   const lowStockCount = inventory.filter((i) => i.availableQuantity <= i.lowStockThreshold).length;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Seller / Shopkeeper Console</h1>

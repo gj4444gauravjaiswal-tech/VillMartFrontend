@@ -195,6 +195,31 @@ export interface InventoryMovementRow {
   createdAt: string;
 }
 
+export interface SellerDashboardSummary {
+  shopkeeperId: number;
+  shopName: string;
+  approvalStatus: string;
+  isOpen: boolean;
+  rating: number;
+  commissionPercent: number;
+  todaySales: number;
+  totalOrders: number;
+  pendingOrders: number;
+  processingOrders: number;
+  readyForPickup: number;
+  pickedUpOrders: number;
+  completedOrders: number;
+  cancelledOrders: number;
+  totalProducts: number;
+  lowStockProducts: number;
+  outOfStockProducts: number;
+  grossSales: number;
+  commissionDeducted: number;
+  netEarnings: number;
+  pendingSettlements: number;
+  monthlySales: Array<{ label: string; orderCount: number; sales: number }>;
+}
+
 export interface SellerEarningsSummary {
   grossSales: number;
   commissionDeducted: number;
@@ -205,12 +230,49 @@ export interface SellerEarningsSummary {
 
 export interface SellerReviewRow {
   id: number;
-  productName?: string;
-  customerName?: string;
-  rating: number;
-  comment: string;
-  sellerResponse?: string;
+  productId?: number;
+  userId?: number;
+  productName?: string | null;
+  customerName?: string | null;
+  rating?: number | null;
+  title?: string | null;
+  comment?: string | null;
+  sellerResponse?: string | null;
   createdAt: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeSellerReview(value: unknown): SellerReviewRow {
+  if (!isRecord(value)) {
+    throw new Error('The seller reviews API returned an invalid review.');
+  }
+
+  const firstValue = (...keys: string[]) =>
+    keys.map((key) => value[key]).find((item) => item !== undefined && item !== null);
+  const optionalNumber = (item: unknown) => (typeof item === 'number' ? item : undefined);
+  const optionalString = (item: unknown) =>
+    typeof item === 'string' || item === null ? item : undefined;
+
+  const id = firstValue('id', 'Id');
+  if (typeof id !== 'number') {
+    throw new Error('The seller reviews API returned a review without a numeric id.');
+  }
+
+  return {
+    id,
+    productId: optionalNumber(firstValue('productId', 'ProductId')),
+    userId: optionalNumber(firstValue('userId', 'UserId')),
+    productName: optionalString(firstValue('productName', 'ProductName')),
+    customerName: optionalString(firstValue('customerName', 'CustomerName')),
+    rating: optionalNumber(firstValue('rating', 'Rating')),
+    title: optionalString(firstValue('title', 'Title')),
+    comment: optionalString(firstValue('comment', 'reviewText', 'ReviewText')),
+    sellerResponse: optionalString(firstValue('sellerResponse', 'sellerReply', 'SellerReply')),
+    createdAt: optionalString(firstValue('createdAt', 'CreatedAt')) ?? '',
+  };
 }
 
 export interface DeliveryJobRow {
@@ -225,6 +287,32 @@ export interface DeliveryJobRow {
   assignedAt: string;
   pickupAddress?: string;
   dropAddress?: string;
+}
+
+export interface DeliveryDashboardSummary {
+  partnerId: number;
+  fullName: string;
+  phone: string;
+  vehicleType: string;
+  vehicleNumber: string;
+  isAvailable: boolean;
+  isVerified: boolean;
+  rating: number;
+  currentLat?: number | null;
+  currentLng?: number | null;
+  lastLocationAt?: string | null;
+  totalAssigned: number;
+  newAssignments: number;
+  activeDeliveries: number;
+  completedDeliveries: number;
+  failedDeliveries: number;
+  cancelledDeliveries: number;
+  todayCompleted: number;
+  todayEarnings: number;
+  weeklyEarnings: number;
+  monthlyEarnings: number;
+  totalEarnings: number;
+  successRate: number;
 }
 
 export interface DeliveryEarnings {
@@ -424,21 +512,37 @@ export const portalService = {
     http.put<ApiResponse<boolean>>(`/api/v1/admin/users/${id}/status`, { status }),
 
   // ── Seller Portal APIs (/api/v1/seller/*) ────────────────────────────────
+  getSellerDashboard: (shopkeeperId = 0) =>
+    http.get<ApiResponse<SellerDashboardSummary>>('/api/v1/seller/dashboard', {
+      params: { shopkeeperId },
+    }),
+  setSellerShopOpenStatus: (id: number, isOpen: boolean) =>
+    http.put<ApiResponse<boolean>>(`/api/v1/seller/shops/${id}/open-status`, { isOpen }),
+  createSellerSupportTicket: (body: { category: string; subject: string; description: string }) =>
+    http.post<ApiResponse<{ ticketNumber: string }>>('/api/v1/seller/support-tickets', body),
   getSellerMyShops: () => http.get<ApiResponse<unknown[]>>('/api/v1/seller/shops/my-shops'),
   createSellerShop: (body: Record<string, unknown>) =>
     http.post<ApiResponse<unknown>>('/api/v1/seller/shops', body),
   updateSellerShop: (id: number, body: Record<string, unknown>) =>
     http.put<ApiResponse<unknown>>(`/api/v1/seller/shops/${id}`, body),
   getSellerShopDocuments: (id: number) =>
-    http.get<ApiResponse<unknown[]>>(`/api/v1/seller/shops/${id}/documents`),
-  uploadSellerDocument: (id: number, body: { documentType: string; documentUrl: string; documentNumber?: string }) =>
-    http.post<ApiResponse<unknown>>(`/api/v1/seller/shops/${id}/documents`, body),
+    http.get<ApiResponse<unknown[]>>('/api/v1/seller/kyc/documents', {
+      params: { shopkeeperId: id },
+    }),
+  uploadSellerDocument: (id: number, documentType: string, document: File) => {
+    const formData = new FormData();
+    formData.append('documentType', documentType);
+    formData.append('document', document);
+    return http.post<ApiResponse<unknown>>(
+      `/api/v1/seller/shops/${id}/documents`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+  },
   getSellerProducts: (shopkeeperId = 0) =>
     http.get<ApiResponse<unknown[]>>('/api/v1/seller/products', { params: { shopkeeperId } }),
-  updateSellerProductPrice: (id: number, body: { sellingPrice: number; mrp?: number }) =>
-    http.put<ApiResponse<unknown>>(`/api/v1/seller/products/${id}/price`, body),
-  createSellerProductOffer: (id: number, body: Record<string, unknown>) =>
-    http.post<ApiResponse<unknown>>(`/api/v1/seller/products/${id}/offers`, body),
+  createSellerProductOffer: (body: Record<string, unknown>) =>
+    http.post<ApiResponse<unknown>>('/api/v1/seller/offers', body),
   getSellerInventory: (shopkeeperId = 0, pageSize = 100) =>
     http.get<ApiResponse<PagedResult<SellerInventoryRow>>>('/api/v1/seller/inventory', {
       params: { shopkeeperId, pageSize },
@@ -472,12 +576,31 @@ export const portalService = {
     http.get<ApiResponse<SellerEarningsSummary>>('/api/v1/seller/earnings', { params: { shopkeeperId } }),
   getSellerSettlements: (pageSize = 100) =>
     http.get<ApiResponse<PagedResult<SettlementRow>>>('/api/v1/seller/settlements', { params: { pageSize } }),
-  getSellerReviews: () =>
-    http.get<ApiResponse<SellerReviewRow[]>>('/api/v1/seller/reviews'),
-  respondToReview: (id: number, response: string) =>
-    http.post<ApiResponse<boolean>>(`/api/v1/seller/reviews/${id}/response`, { response }),
+  getSellerReviews: async () => {
+    const response = await http.get<ApiResponse<unknown>>('/api/v1/seller/reviews');
+    const payload = response.data?.data;
+    const items =
+      Array.isArray(payload)
+        ? payload
+        : payload && typeof payload === 'object' && 'items' in payload && Array.isArray(payload.items)
+          ? payload.items
+          : null;
+    if (!items) {
+      throw new Error('The seller reviews API returned an invalid response.');
+    }
+    return items.map(normalizeSellerReview);
+  },
+  respondToReview: (reviewId: number, reply: string) =>
+    http.post<ApiResponse<boolean>>(`/api/v1/seller/reviews/${reviewId}/response`, {
+      reviewId,
+      reply,
+    }),
 
   // ── Delivery Portal APIs (/api/v1/delivery/*) ────────────────────────────
+  getDeliveryDashboard: (partnerId?: number) =>
+    http.get<ApiResponse<DeliveryDashboardSummary>>('/api/v1/delivery/dashboard', {
+      params: partnerId ? { partnerId } : undefined,
+    }),
   getDeliveryProfile: () =>
     http.get<ApiResponse<DeliveryProfile>>('/api/v1/delivery/profile'),
   updateDeliveryProfile: (body: Record<string, string | undefined>) =>
@@ -498,6 +621,8 @@ export const portalService = {
     http.post<ApiResponse<boolean>>(`/api/v1/delivery/assignments/${id}/reject`, { failureReason }),
   pickupDelivery: (id: number) =>
     http.post<ApiResponse<boolean>>(`/api/v1/delivery/assignments/${id}/pickup`, {}),
+  startDelivery: (id: number) =>
+    http.post<ApiResponse<boolean>>(`/api/v1/delivery/assignments/${id}/out-for-delivery`, {}),
   verifyDeliveryOtp: (id: number, otpCode: string, receivedByName?: string) =>
     http.post<ApiResponse<boolean>>(`/api/v1/delivery/assignments/${id}/verify-otp`, {
       otpCode,

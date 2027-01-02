@@ -13,10 +13,14 @@ import { FORM_SCHEMAS } from '@/Shared/Validation/formValidation';
 import { Card, ConfirmDialog, Empty, PageHeader } from '@/Shared/Components/Panel';
 import './UserProfile.scss';
 
+const isServerAddressId = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 const AddressForm: React.FC<{ address: SavedAddress | null; onDone: () => void }> = ({ address, onDone }) => {
   const { user } = useAuth();
   const { addAddress, updateAddress, selectedHub } = useStore();
   const { showToast, verifiedPhone } = useNotifications();
+  const [savingAddress, setSavingAddress] = useState(false);
   const form = useForm({
     initialValues: {
       label: address?.label ?? 'Home',
@@ -44,10 +48,10 @@ const AddressForm: React.FC<{ address: SavedAddress | null; onDone: () => void }
     const values = Object.fromEntries(
       Object.entries(form.values).map(([k, v]) => [k, v.trim()]),
     ) as typeof form.values;
-    if (address) updateAddress(address.id, values);
-    else addAddress(values);
+    setSavingAddress(true);
     try {
-      await villageMartApi.saveAddress({
+      const response = await villageMartApi.saveAddress({
+        ...(address && isServerAddressId(address.id) ? { id: address.id } : {}),
         label: values.label,
         recipientName: values.recipientName,
         phone: values.phone,
@@ -56,11 +60,18 @@ const AddressForm: React.FC<{ address: SavedAddress | null; onDone: () => void }
         city: values.city,
         pincode: values.pincode,
       });
-    } catch {
-      // Local store fallback
+      if (!response.success) {
+        throw new Error(response.message || 'The address could not be saved.');
+      }
+      if (address) updateAddress(address.id, values);
+      else addAddress(values);
+      showToast({ title: address ? 'Address updated' : 'Address added', body: values.street, variant: 'success' });
+      onDone();
+    } catch (error) {
+      showToast({ title: 'Address could not be saved', body: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setSavingAddress(false);
     }
-    showToast({ title: address ? 'Address updated' : 'Address added', body: values.street, variant: 'success' });
-    onDone();
   };
 
   return (
@@ -85,7 +96,7 @@ const AddressForm: React.FC<{ address: SavedAddress | null; onDone: () => void }
         <FormInput {...field('landmark')} label="Landmark" />
         <FormInput {...field('city')} label="City" requiredMark />
       </div>
-      <Button type="submit" fullWidth>Save address</Button>
+      <Button type="submit" fullWidth isLoading={savingAddress} loadingText="Saving...">Save address</Button>
     </form>
   );
 };
@@ -98,6 +109,7 @@ const UserProfile: React.FC = () => {
   const [editing, setEditing] = useState<SavedAddress | 'new' | null>(null);
   const [removing, setRemoving] = useState<SavedAddress | null>(null);
   const [apiAddresses, setApiAddresses] = useState<SavedAddress[]>([]);
+  const [apiAddressesLoaded, setApiAddressesLoaded] = useState(false);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -118,12 +130,21 @@ const UserProfile: React.FC = () => {
             pincode: a.pincode,
           })),
         );
+        setApiAddressesLoaded(true);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (active) {
+          showToast({
+            title: 'Saved addresses could not be loaded',
+            body: getErrorMessage(error),
+            variant: 'error',
+          });
+        }
+      });
     return () => {
       active = false;
     };
-  }, [isAuthenticated, editing]);
+  }, [editing, isAuthenticated, showToast]);
 
   const profile = useForm({
     initialValues: {
@@ -148,7 +169,25 @@ const UserProfile: React.FC = () => {
     }
   };
 
-  const displayAddresses = apiAddresses.length > 0 ? apiAddresses : addresses;
+  const displayAddresses = isAuthenticated && apiAddressesLoaded ? apiAddresses : addresses;
+
+  const handleRemoveAddress = async () => {
+    if (!removing) return;
+    try {
+      if (isServerAddressId(removing.id)) {
+        const response = await villageMartApi.deleteAddress(removing.id);
+        if (!response.success) {
+          throw new Error(response.message || 'The address could not be deleted.');
+        }
+      }
+      removeAddress(removing.id);
+      setApiAddresses((prev) => prev.filter((address) => address.id !== removing.id));
+      showToast({ title: 'Address deleted', body: removing.street, variant: 'success' });
+      setRemoving(null);
+    } catch (error) {
+      showToast({ title: 'Address could not be deleted', body: getErrorMessage(error), variant: 'error' });
+    }
+  };
 
   const name = user?.fullName || 'Member';
 
@@ -216,13 +255,7 @@ const UserProfile: React.FC = () => {
         title="Delete address?"
         message={removing?.street ?? ''}
         onCancel={() => setRemoving(null)}
-        onConfirm={() => {
-          if (removing) {
-            removeAddress(removing.id);
-            void villageMartApi.deleteAddress(removing.id).catch(() => {});
-            setApiAddresses((prev) => prev.filter((x) => x.id !== removing.id));
-          }
-        }}
+        onConfirm={() => void handleRemoveAddress()}
       />
     </>
   );

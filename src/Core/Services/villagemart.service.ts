@@ -241,6 +241,26 @@ export interface ApiPaymentDto {
   createdAt: string;
 }
 
+export interface ApiCartItemDto {
+  id: number;
+  productId: number;
+  variantId?: number | null;
+  productTitle: string;
+  variantLabel?: string | null;
+  quantity: number;
+}
+
+export interface ApiCartSummaryDto {
+  items: ApiCartItemDto[];
+  totalItems: number;
+  subtotal: number;
+  discountAmount: number;
+  appliedCouponCode?: string | null;
+  deliveryFee: number;
+  handlingFee: number;
+  grandTotal: number;
+}
+
 export interface AdminDashboardDto {
   totalUsers: number;
   totalShopkeepers: number;
@@ -552,6 +572,55 @@ export const villageMartApi = {
     const res = await http.delete<ApiResponse<unknown>>('/api/Coupon/Delete-Coupon', {
       params: { id },
     });
+    return res.data;
+  },
+
+  // Cart
+  async getCartSummary(params?: {
+    couponCode?: string;
+    distanceKm?: number;
+    customerLat?: number;
+    customerLng?: number;
+    shopLat?: number;
+    shopLng?: number;
+  }): Promise<ApiCartSummaryDto> {
+    const res = await http.get<ApiResponse<ApiCartSummaryDto>>('/api/Cart/Get-Cart', { params });
+    return res.data.data;
+  },
+
+  async saveCartItem(payload: {
+    productId: number;
+    variantId?: number | null;
+    quantity: number;
+  }): Promise<ApiResponse<{ id: number; publicId: string }>> {
+    const res = await http.post<ApiResponse<{ id: number; publicId: string }>>(
+      '/api/Cart/Save-Item',
+      payload,
+    );
+    return res.data;
+  },
+
+  async clearCart(): Promise<ApiResponse<unknown>> {
+    const res = await http.delete<ApiResponse<unknown>>('/api/Cart/Clear-Cart');
+    return res.data;
+  },
+
+  // Customer wishlist
+  async getWishlist(): Promise<unknown[]> {
+    const res = await http.get<ApiResponse<unknown>>('/api/v1/customer/wishlist');
+    const payload = res.data.data;
+    return Array.isArray(payload) ? payload : [];
+  },
+
+  async addWishlistItem(productId: number): Promise<ApiResponse<boolean>> {
+    const res = await http.post<ApiResponse<boolean>>('/api/v1/customer/wishlist', { productId });
+    return res.data;
+  },
+
+  async removeWishlistItem(productId: number): Promise<ApiResponse<boolean>> {
+    const res = await http.delete<ApiResponse<boolean>>(
+      `/api/v1/customer/wishlist/items/${productId}`,
+    );
     return res.data;
   },
 
